@@ -1,0 +1,189 @@
+"""
+All SQLAlchemy models for AI DD.
+Single source of truth for the database schema.
+"""
+import uuid
+import enum
+from datetime import datetime, timezone
+from sqlalchemy import (
+    Column, String, Integer, Boolean, DateTime, Float,
+    Enum as SQLEnum, ForeignKey, Text, JSON, BigInteger
+)
+from sqlalchemy.dialects.postgresql import UUID
+from backend.core.database import Base
+
+
+# ── Enums ──────────────────────────────────────────────
+
+class UserRole(str, enum.Enum):
+    ADMIN = "admin"
+    VC_ANALYST = "vc_analyst"
+    FORENSIC_ACCOUNTANT = "forensic_accountant"
+    INVESTMENT_BANKER = "investment_banker"
+    TECH_LEAD = "tech_lead"
+    CORP_LAWYER = "corp_lawyer"
+    OPS_EXPERT = "ops_expert"
+    STRATEGY_CONSULTANT = "strategy_consultant"
+
+
+class DocStatus(str, enum.Enum):
+    UPLOADED = "uploaded"
+    PROCESSING = "processing"
+    INDEXED = "indexed"
+    FAILED = "failed"
+
+
+class QueryStatus(str, enum.Enum):
+    RECEIVED = "received"
+    REWRITING = "rewriting"
+    CHECKING_COMPLETENESS = "checking_completeness"
+    NEEDS_DATA = "needs_data"
+    THINKING = "thinking"
+    AUDITING = "auditing"
+    STRUCTURING = "structuring"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class Severity(str, enum.Enum):
+    CRITICAL = "critical"
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    INFO = "info"
+
+
+# ── Users ──────────────────────────────────────────────
+
+class User(Base):
+    __tablename__ = "users"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email = Column(String(255), unique=True, nullable=False, index=True)
+    hashed_password = Column(String(255), nullable=False)
+    full_name = Column(String(255), nullable=False)
+    role = Column(SQLEnum(UserRole, values_callable=lambda e: [m.value for m in e]), nullable=False, default=UserRole.VC_ANALYST)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+# ── Projects ───────────────────────────────────────────
+
+class Project(Base):
+    __tablename__ = "projects"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False)
+    company_name = Column(String(255))
+    industry = Column(String(255))
+    deal_type = Column(String(100))
+    description = Column(Text)
+    owner_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+# ── Documents ──────────────────────────────────────────
+
+class Document(Base):
+    __tablename__ = "documents"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True)
+    filename = Column(String(500), nullable=False)
+    original_name = Column(String(500), nullable=False)
+    file_path = Column(String(1000), nullable=False)
+    file_size = Column(BigInteger)
+    mime_type = Column(String(100))
+    status = Column(SQLEnum(DocStatus, values_callable=lambda e: [m.value for m in e]), default=DocStatus.UPLOADED)
+    page_count = Column(Integer)
+    chunk_count = Column(Integer, default=0)
+    ocr_text_preview = Column(Text)  # First 500 chars for quick preview
+    error_message = Column(Text)
+    uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+# ── Chunks (indexed text pieces) ──────────────────────
+
+class Chunk(Base):
+    __tablename__ = "chunks"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    document_id = Column(UUID(as_uuid=True), ForeignKey("documents.id"), nullable=False, index=True)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True)
+    chunk_index = Column(Integer, nullable=False)
+    text = Column(Text, nullable=False)
+    page_number = Column(Integer)
+    pinecone_id = Column(String(255), index=True)  # ID in Pinecone
+    char_count = Column(Integer)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+# ── Queries (user questions + full pipeline tracking) ──
+
+class Query(Base):
+    __tablename__ = "queries"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    user_role = Column(SQLEnum(UserRole, values_callable=lambda e: [m.value for m in e]))
+
+    # Input
+    original_question = Column(Text, nullable=False)
+    attachment_ids = Column(JSON)  # list of document IDs attached with question
+
+    # Pipeline stages (all tracked)
+    status = Column(SQLEnum(QueryStatus, values_callable=lambda e: [m.value for m in e]), default=QueryStatus.RECEIVED)
+    rewritten_question = Column(Text)
+    sub_questions = Column(JSON)  # decomposed sub-questions
+    retrieved_chunk_ids = Column(JSON)  # which chunks were used
+    retrieval_scores = Column(JSON)  # relevance scores
+
+    # Completeness check
+    completeness_score = Column(Float)  # 0-1, how much data we have
+    missing_data_description = Column(Text)  # what's missing
+    has_enough_data = Column(Boolean)
+
+    # AI output
+    raw_answer = Column(Text)  # unstructured LLM output
+    structured_answer = Column(JSON)  # structured JSON output
+    audit_passed = Column(Boolean)
+    audit_details = Column(JSON)  # what the audit found
+
+    # Metadata
+    confidence = Column(Float)
+    sources_used = Column(JSON)  # [{filename, page, chunk_id, score}]
+    processing_time_ms = Column(Integer)
+    token_count = Column(Integer)
+    error_message = Column(Text)
+
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    completed_at = Column(DateTime(timezone=True))
+
+
+# ── Pipeline Steps (granular tracking for LangGraph viz) ─
+
+class PipelineStep(Base):
+    __tablename__ = "pipeline_steps"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    query_id = Column(UUID(as_uuid=True), ForeignKey("queries.id"), nullable=False, index=True)
+    step_name = Column(String(100), nullable=False)
+    step_order = Column(Integer, nullable=False)
+    status = Column(String(50), default="pending")  # pending, running, completed, failed, skipped
+    input_data = Column(JSON)
+    output_data = Column(JSON)
+    duration_ms = Column(Integer)
+    error = Column(Text)
+    started_at = Column(DateTime(timezone=True))
+    completed_at = Column(DateTime(timezone=True))
+
+
+# ── Audit Log ─────────────────────────────────────────
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"))
+    project_id = Column(UUID(as_uuid=True))
+    action = Column(String(100), nullable=False)
+    resource_type = Column(String(100))
+    resource_id = Column(String(255))
+    details = Column(JSON)
+    ip_address = Column(String(45))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
