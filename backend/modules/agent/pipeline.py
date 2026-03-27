@@ -4,16 +4,19 @@ AI DD — LangGraph State Machine
 Full pipeline:
 1. receive_query        — parse input, validate
 2. rewrite_query        — query translation / sub-question decomposition
-3. retrieve             — vector search from Pinecone
-4. check_completeness   — enough data? No hallucination risk?
+3. classify_complexity  — simple (factual) vs complex (analytical) — sets threshold
+4. retrieve             — vector search from Pinecone
+5. check_completeness   — enough data? Tiered by complexity:
+   │                      simple: threshold 0.2 (forgiving for factual lookups)
+   │                      complex: threshold 0.4 (strict for analysis/risk)
    ├─ NO  → ask_for_data (return to user)
    └─ YES → continue
-5. think                — Claude deep analysis with role-specific prompt
-6. audit                — re-check answer against source chunks (no hallucination)
+6. think                — Claude deep analysis with role-specific prompt + citations
+7. audit                — re-check answer against source chunks (no hallucination)
    ├─ FAIL → re-think or flag
    └─ PASS → continue
-7. structure_output     — convert raw answer to structured visual JSON
-8. complete             — save everything to DB
+8. structure_output     — convert raw answer to structured visual JSON
+9. complete             — save everything to DB
 
 Every step logs to pipeline_steps table for visual tracking.
 """
@@ -23,17 +26,34 @@ import uuid
 import logging
 from datetime import datetime, timezone
 from typing import TypedDict, Optional, Any
-from anthropic import Anthropic
+from groq import Groq
 from backend.core.config import get_settings
 from backend.modules.ocr.vector_store import search_vectors
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-# ── Claude Client ──────────────────────────────────────
+# ── LLM Client (Groq — Llama 3.3 70B) ────────────────
 
-def get_claude():
-    return Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+def get_llm():
+    return Groq(api_key=settings.GROQ_API_KEY)
+
+
+def llm_call(system: str | None, user_msg: str, max_tokens: int = 1000) -> str:
+    """Unified LLM call wrapper. Returns the text response."""
+    client = get_llm()
+    messages = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": user_msg})
+
+    resp = client.chat.completions.create(
+        model=settings.LLM_MODEL,
+        messages=messages,
+        max_tokens=max_tokens,
+        temperature=0.1,
+    )
+    return resp.choices[0].message.content.strip()
 
 
 # ── State Definition ───────────────────────────────────
@@ -52,7 +72,8 @@ class PipelineState(TypedDict):
     retrieved_chunks: list[dict]
     retrieval_scores: list[float]
 
-    # Completeness
+    # Complexity & Completeness
+    query_complexity: str  # "simple" or "complex"
     completeness_score: float
     has_enough_data: bool
     missing_data_desc: str
@@ -154,7 +175,6 @@ def step_rewrite_query(state: PipelineState) -> PipelineState:
     - Decompose into sub-questions if complex
     """
     t0 = time.time()
-    client = get_claude()
 
     role_context = ROLE_PROMPTS.get(state["user_role"], ROLE_PROMPTS["vc_analyst"])
 
@@ -178,12 +198,7 @@ If the question is simple, sub_questions should be an empty list.
 Only output valid JSON, no markdown."""
 
     try:
-        resp = client.messages.create(
-            model=settings.CLAUDE_MODEL,
-            max_tokens=1000,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        text = resp.content[0].text.strip()
+        text = llm_call(None, prompt, max_tokens=1000)
         # Clean markdown fences if present
         if text.startswith("```"):
             text = text.split("```")[1]
@@ -242,16 +257,79 @@ def step_retrieve(state: PipelineState) -> PipelineState:
     return state
 
 
+def step_classify_complexity(state: PipelineState) -> PipelineState:
+    """
+    Classify the query as 'simple' or 'complex' to apply tiered strictness.
+
+    Simple  — factual lookups, single-point questions (e.g. "what is the salary?",
+              "who is the CEO?", "when was the company founded?").
+              Threshold: completeness >= 0.2, answer even with partial data.
+
+    Complex — multi-factor analysis, risk assessment, trend evaluation, graph/chart
+              generation, comparative analysis (e.g. "analyze the risk factors",
+              "does the cap table have issues?", "compare revenue vs expenses").
+              Threshold: completeness >= 0.4, strict — consequences of hallucination
+              are high in AI Due Diligence.
+    """
+    t0 = time.time()
+
+    prompt = f"""Classify this due diligence question as "simple" or "complex".
+
+Question: "{state['original_question']}"
+
+**simple** = factual lookup, single data point, definition, who/what/when/where,
+             direct extraction from a document (e.g. "what is the salary?",
+             "who are the founders?", "what is the revenue?").
+
+**complex** = multi-factor analysis, risk assessment, comparison, trend evaluation,
+              opinion/judgment calls, chart/graph generation, red-flag identification,
+              anything requiring synthesis across multiple data points
+              (e.g. "analyze risk factors", "is the valuation fair?",
+              "compare Q1 vs Q2 performance", "identify red flags in financials").
+
+Respond with ONLY this JSON, nothing else:
+{{"complexity": "simple" or "complex"}}"""
+
+    try:
+        text = llm_call(None, prompt, max_tokens=100)
+        if text.startswith("```"):
+            text = text.split("```")[1]
+            if text.startswith("json"):
+                text = text[4:]
+        parsed = json.loads(text)
+        state["query_complexity"] = parsed.get("complexity", "complex")
+    except Exception as e:
+        logger.error(f"Complexity classification failed: {e}")
+        # Default to complex (strict) when unsure — safer for DD
+        state["query_complexity"] = "complex"
+        state["errors"].append(f"Classify error: {str(e)}")
+
+    ms = int((time.time() - t0) * 1000)
+    _log_step(state, "classify_complexity", "completed", ms,
+              state["original_question"][:200],
+              f"complexity={state['query_complexity']}")
+    return state
+
+
+# Completeness thresholds per complexity tier
+COMPLETENESS_THRESHOLDS = {
+    "simple": 0.2,   # Forgiving — a single matching chunk is enough
+    "complex": 0.4,  # Strict — need solid evidence for analytical claims
+}
+
+
 def step_check_completeness(state: PipelineState) -> PipelineState:
     """
     Check if retrieved chunks have enough info to answer.
     Uses Claude to evaluate coverage — prevents hallucination.
+    Applies tiered thresholds based on query complexity.
     """
     t0 = time.time()
-    client = get_claude()
+    complexity = state.get("query_complexity", "complex")
+    threshold = COMPLETENESS_THRESHOLDS.get(complexity, 0.4)
 
     chunks_text = "\n\n---\n\n".join(
-        f"[{c['metadata']['filename']}, p.{c['metadata']['page_number']}] (score: {c['score']})\n{c['text'][:600]}"
+        f"[{c['metadata']['filename']}, p.{c['metadata']['page_number']}] (score: {c['score']})\n{c['text'][:1000]}"
         for c in state["retrieved_chunks"]
     )
 
@@ -259,13 +337,18 @@ def step_check_completeness(state: PipelineState) -> PipelineState:
 
 Question: "{state['original_question']}"
 Rewritten: "{state['rewritten_question']}"
+Question complexity: {complexity}
 
 Retrieved document excerpts:
 {chunks_text}
 
-Evaluate:
-1. completeness_score: 0.0-1.0, how well the excerpts cover the question
-2. has_enough_data: true if score >= 0.4, false otherwise
+Evaluate how well the retrieved excerpts can answer the question:
+1. completeness_score: 0.0-1.0
+   - For SIMPLE factual questions: if ANY excerpt contains the direct answer (even a single line), score >= 0.5.
+     Example: question "what is the salary?" and an excerpt says "Salary: ₹12 LPA" → score 0.8+
+   - For COMPLEX analytical questions: score based on breadth/depth of evidence available.
+     Require multiple supporting data points for high scores.
+2. has_enough_data: true if completeness_score >= {threshold}
 3. missing: what specific data/documents would be needed if incomplete
 
 Respond in JSON only:
@@ -276,12 +359,7 @@ Respond in JSON only:
 }}"""
 
     try:
-        resp = client.messages.create(
-            model=settings.CLAUDE_MODEL,
-            max_tokens=500,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        text = resp.content[0].text.strip()
+        text = llm_call(None, prompt, max_tokens=500)
         if text.startswith("```"):
             text = text.split("```")[1]
             if text.startswith("json"):
@@ -291,18 +369,22 @@ Respond in JSON only:
         state["completeness_score"] = float(parsed.get("completeness_score", 0))
         state["has_enough_data"] = parsed.get("has_enough_data", False)
         state["missing_data_desc"] = parsed.get("missing", "")
+
+        # Safety net: if LLM's score >= threshold but still said false, override
+        if state["completeness_score"] >= threshold:
+            state["has_enough_data"] = True
+
     except Exception as e:
         logger.error(f"Completeness check failed: {e}")
-        # If check fails, proceed cautiously
         avg_score = sum(state["retrieval_scores"]) / len(state["retrieval_scores"]) if state["retrieval_scores"] else 0
         state["completeness_score"] = avg_score
-        state["has_enough_data"] = avg_score >= 0.4
+        state["has_enough_data"] = avg_score >= threshold
         state["missing_data_desc"] = ""
         state["errors"].append(f"Completeness check error: {str(e)}")
 
     ms = int((time.time() - t0) * 1000)
     _log_step(state, "check_completeness", "completed", ms,
-              f"{len(state['retrieved_chunks'])} chunks",
+              f"{len(state['retrieved_chunks'])} chunks, complexity={complexity}, threshold={threshold}",
               f"score={state['completeness_score']:.2f}, enough={state['has_enough_data']}")
     return state
 
@@ -313,7 +395,6 @@ def step_think(state: PipelineState) -> PipelineState:
     Uses extended thinking for complex reasoning.
     """
     t0 = time.time()
-    client = get_claude()
 
     role_prompt = ROLE_PROMPTS.get(state["user_role"], ROLE_PROMPTS["vc_analyst"])
 
@@ -331,14 +412,30 @@ You are analyzing documents in an M&A due diligence data room.
 Provide thorough, evidence-based analysis.
 Structure your response with clear findings, each with citations."""
 
-    user_msg = f"""Based ONLY on the following document excerpts, answer the question.
+    complexity = state.get("query_complexity", "complex")
+    if complexity == "simple":
+        user_msg = f"""Based ONLY on the following document excerpts, answer the question.
+Every factual claim MUST include a citation in this format: [Source: filename, Page X]
 
 DOCUMENT EXCERPTS:
 {context}
 
 QUESTION: {state['original_question']}
 
-Provide:
+This is a straightforward factual question. Provide:
+1. Direct, concise answer with citation(s)
+2. The specific source(s) where this information was found
+3. Any caveats or limitations about the data"""
+    else:
+        user_msg = f"""Based ONLY on the following document excerpts, answer the question.
+Every factual claim MUST include a citation in this format: [Source: filename, Page X]
+
+DOCUMENT EXCERPTS:
+{context}
+
+QUESTION: {state['original_question']}
+
+This requires deep analysis. Provide:
 1. Direct answer to the question
 2. Key findings (each with source citation, severity, confidence)
 3. Red flags identified
@@ -346,14 +443,8 @@ Provide:
 5. Recommended next steps"""
 
     try:
-        resp = client.messages.create(
-            model=settings.CLAUDE_MODEL,
-            max_tokens=4096,
-            system=system,
-            messages=[{"role": "user", "content": user_msg}],
-        )
-        state["raw_answer"] = resp.content[0].text
-        state["thinking_tokens"] = resp.usage.output_tokens
+        state["raw_answer"] = llm_call(system, user_msg, max_tokens=4096)
+        state["thinking_tokens"] = 0
     except Exception as e:
         logger.error(f"Think step failed: {e}")
         state["raw_answer"] = f"Analysis failed: {str(e)}"
@@ -374,7 +465,6 @@ def step_audit(state: PipelineState) -> PipelineState:
     3. Citations are accurate
     """
     t0 = time.time()
-    client = get_claude()
 
     chunks_text = "\n\n".join(
         f"[{c['metadata']['filename']}, p.{c['metadata']['page_number']}]: {c['text'][:400]}"
@@ -404,12 +494,7 @@ Respond in JSON:
 }}"""
 
     try:
-        resp = client.messages.create(
-            model=settings.CLAUDE_MODEL,
-            max_tokens=1000,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        text = resp.content[0].text.strip()
+        text = llm_call(None, prompt, max_tokens=1000)
         if text.startswith("```"):
             text = text.split("```")[1]
             if text.startswith("json"):
@@ -437,14 +522,17 @@ def step_structure_output(state: PipelineState) -> PipelineState:
     Output designed for charts, tables, risk matrices — not chatbot text.
     """
     t0 = time.time()
-    client = get_claude()
+
+    complexity = state.get("query_complexity", "complex")
 
     prompt = f"""Convert this due diligence analysis into a structured JSON format for visual display.
 The output should be MINIMAL TEXT, MAXIMUM STRUCTURE — designed for charts, tables, and dashboards.
+IMPORTANT: Every finding MUST include its source citation (file + page). Never omit sources.
 
 RAW ANALYSIS:
 {state['raw_answer'][:4000]}
 
+QUERY COMPLEXITY: {complexity}
 COMPLETENESS SCORE: {state['completeness_score']}
 AUDIT PASSED: {state['audit_passed']}
 SOURCES USED: {json.dumps(state['sources_used'][:5])}
@@ -495,12 +583,7 @@ Output this exact JSON structure:
 Output ONLY valid JSON. No markdown. No explanations."""
 
     try:
-        resp = client.messages.create(
-            model=settings.CLAUDE_MODEL,
-            max_tokens=3000,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        text = resp.content[0].text.strip()
+        text = llm_call(None, prompt, max_tokens=3000)
         if text.startswith("```"):
             text = text.split("```")[1]
             if text.startswith("json"):
@@ -553,6 +636,7 @@ def run_pipeline(
         "sub_questions": [],
         "retrieved_chunks": [],
         "retrieval_scores": [],
+        "query_complexity": "complex",
         "completeness_score": 0.0,
         "has_enough_data": False,
         "missing_data_desc": "",
@@ -570,17 +654,48 @@ def run_pipeline(
     # Step 1: Rewrite query
     state = step_rewrite_query(state)
 
-    # Step 2: Retrieve from Pinecone
+    # Step 2: Classify complexity (simple vs complex)
+    state = step_classify_complexity(state)
+
+    # Step 3: Retrieve from Pinecone
     state = step_retrieve(state)
 
-    # Step 3: Check completeness
-    state = step_check_completeness(state)
+    # Step 4: Check completeness (tiered by complexity)
+    #   - Simple queries: SKIP completeness gate — proceed if any chunks retrieved.
+    #     The audit step will catch hallucinations. Simple factual lookups should
+    #     not be blocked by a conservative completeness checker.
+    #   - Complex queries: STRICT gate — block if insufficient data because
+    #     consequences of wrong analysis in DD are high.
+    complexity = state.get("query_complexity", "complex")
+
+    if complexity == "simple":
+        # Simple query: skip completeness LLM call, just check we have chunks
+        if state["retrieved_chunks"]:
+            state["has_enough_data"] = True
+            state["completeness_score"] = max(
+                (state["retrieval_scores"][0] if state["retrieval_scores"] else 0.5), 0.5
+            )
+            state["missing_data_desc"] = ""
+            _log_step(state, "check_completeness", "completed", 0,
+                      f"simple query — skipped LLM gate, {len(state['retrieved_chunks'])} chunks available",
+                      "proceeding to answer")
+        else:
+            state["has_enough_data"] = False
+            state["completeness_score"] = 0.0
+            state["missing_data_desc"] = "No relevant document chunks found for this question."
+            _log_step(state, "check_completeness", "completed", 0,
+                      "simple query — no chunks retrieved",
+                      "insufficient data")
+    else:
+        # Complex query: run the full completeness check with strict threshold
+        state = step_check_completeness(state)
 
     if not state["has_enough_data"]:
         # Not enough data — return early with what we know
         _log_step(state, "needs_more_data", "completed", 0,
-                  f"completeness={state['completeness_score']}",
+                  f"completeness={state['completeness_score']}, complexity={complexity}",
                   state["missing_data_desc"])
+        state["raw_answer"] = ""
         state["structured_answer"] = {
             "summary": "Insufficient data to provide a reliable answer.",
             "confidence": int(state["completeness_score"] * 100),
@@ -594,19 +709,22 @@ def run_pipeline(
             },
             "metrics": [],
             "recommendations": [f"Please upload: {state['missing_data_desc']}"],
-            "sources": state["sources_used"][:3],
+            "sources": [
+                {"file": s["filename"], "page": s["page"], "relevance": s["score"]}
+                for s in state["sources_used"][:3]
+            ],
             "needs_more_data": True,
         }
         state["total_time_ms"] = int((time.time() - t_start) * 1000)
         return state
 
-    # Step 4: Think (Claude deep analysis)
+    # Step 5: Think (Claude deep analysis)
     state = step_think(state)
 
-    # Step 5: Audit (post-generation hallucination check)
+    # Step 6: Audit (post-generation hallucination check)
     state = step_audit(state)
 
-    # Step 6: Structure output for visual display
+    # Step 7: Structure output for visual display
     state = step_structure_output(state)
 
     state["total_time_ms"] = int((time.time() - t_start) * 1000)

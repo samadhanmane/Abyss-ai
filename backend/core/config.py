@@ -22,9 +22,9 @@ class Settings(BaseSettings):
     JWT_ALGO: str = "HS256"
     JWT_EXPIRE_MIN: int = 480  # 8 hours
 
-    # Claude (Anthropic)
-    ANTHROPIC_API_KEY: str = ""
-    CLAUDE_MODEL: str = "claude-sonnet-4-20250514"
+    # Groq (free tier — Llama 3.3 70B)
+    GROQ_API_KEY: str = ""
+    LLM_MODEL: str = "llama-3.3-70b-versatile"
 
     # Pinecone
     PINECONE_API_KEY: str = ""
