@@ -11,7 +11,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form, Request, Body
+import logging
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form, Request, Body, BackgroundTasks
+
+logger = logging.getLogger(__name__)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -20,11 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, func
 
 from backend.core.config import get_settings
-from backend.core.database import get_db, engine, Base
+from backend.core.database import get_db, engine, Base, SessionLocal
 from backend.core.security import hash_pw, verify_pw, create_token, decode_token
 from backend.core.models import (
     User, UserRole, Project, Document, DocStatus, Chunk,
-    Query, QueryStatus, PipelineStep, AuditLog
+    Conversation, Query, QueryStatus, PipelineStep, AuditLog
 )
 
 settings = get_settings()
@@ -96,6 +99,7 @@ class ProjectCreate(BaseModel):
 class QueryCreate(BaseModel):
     project_id: str
     question: str
+    conversation_id: Optional[str] = None
     attachment_ids: Optional[list[str]] = None
 
 
@@ -244,72 +248,95 @@ async def upload_document(
     return {"id": str(doc.id), "filename": file.filename, "status": "uploaded", "size": len(content)}
 
 
+async def _process_document_bg(doc_id: str, file_path: str, original_name: str, project_id: str):
+    """Background task: OCR → chunk → embed → index. Runs with its own DB session."""
+    async with SessionLocal() as db:
+        try:
+            result = await db.execute(select(Document).where(Document.id == doc_id))
+            doc = result.scalar_one_or_none()
+            if not doc:
+                return
+
+            # 1. Extract text (CPU-bound — run in thread pool)
+            from backend.modules.ocr.processor import extract_text
+            extraction = await asyncio.to_thread(extract_text, file_path)
+
+            doc.page_count = extraction["page_count"]
+            doc.ocr_text_preview = extraction["full_text"][:500]
+
+            # 2. Chunk (CPU-bound)
+            from backend.modules.ocr.chunker import chunk_document
+            chunks = await asyncio.to_thread(
+                chunk_document,
+                full_text=extraction["full_text"],
+                pages=extraction["pages"],
+                document_id=str(doc.id),
+                filename=original_name,
+            )
+
+            # 3. Save chunks to DB
+            for c in chunks:
+                chunk_record = Chunk(
+                    document_id=doc.id,
+                    project_id=doc.project_id,
+                    chunk_index=c["metadata"]["chunk_index"],
+                    text=c["text"],
+                    page_number=c["metadata"]["page_number"],
+                    pinecone_id=f"{doc.project_id}:{c['chunk_id']}",
+                    char_count=c["metadata"]["char_count"],
+                )
+                db.add(chunk_record)
+
+            # 4. Embed + index in Pinecone (CPU + network bound)
+            from backend.modules.ocr.vector_store import upsert_chunks
+            indexed = await asyncio.to_thread(upsert_chunks, str(doc.project_id), chunks)
+
+            doc.chunk_count = indexed
+            doc.status = DocStatus.INDEXED
+            await db.commit()
+            logger.info(f"Document {doc_id} processed: {extraction['page_count']} pages, {indexed} chunks")
+
+        except Exception as e:
+            logger.error(f"Background processing failed for {doc_id}: {e}")
+            try:
+                result = await db.execute(select(Document).where(Document.id == doc_id))
+                doc = result.scalar_one_or_none()
+                if doc:
+                    doc.status = DocStatus.FAILED
+                    doc.error_message = str(e)[:500]
+                    await db.commit()
+            except Exception:
+                await db.rollback()
+
+
 @app.post("/api/documents/{doc_id}/process")
 async def process_document(
     doc_id: str,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Process a document: OCR → chunk → embed → index in Pinecone."""
+    """Kick off document processing in the background. Returns immediately."""
     result = await db.execute(select(Document).where(Document.id == doc_id))
     doc = result.scalar_one_or_none()
     if not doc:
         raise HTTPException(404, "Document not found")
 
+    if doc.status == DocStatus.PROCESSING:
+        return {"id": str(doc.id), "status": "processing", "message": "Already processing"}
+
     doc.status = DocStatus.PROCESSING
     await db.flush()
 
-    try:
-        # 1. Extract text
-        from backend.modules.ocr.processor import extract_text
-        extraction = extract_text(doc.file_path)
+    background_tasks.add_task(
+        _process_document_bg,
+        doc_id=str(doc.id),
+        file_path=doc.file_path,
+        original_name=doc.original_name,
+        project_id=str(doc.project_id),
+    )
 
-        doc.page_count = extraction["page_count"]
-        doc.ocr_text_preview = extraction["full_text"][:500]
-
-        # 2. Chunk
-        from backend.modules.ocr.chunker import chunk_document
-        chunks = chunk_document(
-            full_text=extraction["full_text"],
-            pages=extraction["pages"],
-            document_id=str(doc.id),
-            filename=doc.original_name,
-        )
-
-        # 3. Save chunks to DB
-        for c in chunks:
-            chunk_record = Chunk(
-                document_id=doc.id,
-                project_id=doc.project_id,
-                chunk_index=c["metadata"]["chunk_index"],
-                text=c["text"],
-                page_number=c["metadata"]["page_number"],
-                pinecone_id=f"{doc.project_id}:{c['chunk_id']}",
-                char_count=c["metadata"]["char_count"],
-            )
-            db.add(chunk_record)
-
-        # 4. Index in Pinecone
-        from backend.modules.ocr.vector_store import upsert_chunks
-        indexed = upsert_chunks(str(doc.project_id), chunks)
-
-        doc.chunk_count = indexed
-        doc.status = DocStatus.INDEXED
-        await db.flush()
-
-        return {
-            "id": str(doc.id),
-            "status": "indexed",
-            "pages": extraction["page_count"],
-            "chunks": indexed,
-            "preview": extraction["full_text"][:300],
-        }
-
-    except Exception as e:
-        doc.status = DocStatus.FAILED
-        doc.error_message = str(e)
-        await db.flush()
-        raise HTTPException(500, f"Processing failed: {str(e)}")
+    return {"id": str(doc.id), "status": "processing", "message": "Processing started"}
 
 
 @app.get("/api/documents/project/{project_id}")
@@ -330,6 +357,203 @@ async def list_documents(project_id: str, user: User = Depends(get_current_user)
     ]
 
 
+@app.delete("/api/documents/{doc_id}")
+async def delete_document(
+    doc_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a document: remove from Pinecone, delete chunks, delete file, delete DB record."""
+    result = await db.execute(select(Document).where(Document.id == doc_id))
+    doc = result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(404, "Document not found")
+
+    project_id = str(doc.project_id)
+
+    # 1. Get chunk pinecone_ids for this document
+    chunks_result = await db.execute(
+        select(Chunk).where(Chunk.document_id == doc_id)
+    )
+    chunks = chunks_result.scalars().all()
+    pinecone_ids = [c.pinecone_id for c in chunks if c.pinecone_id]
+
+    # 2. Delete from Pinecone
+    if pinecone_ids:
+        try:
+            from backend.modules.ocr.vector_store import get_pinecone_index, _local_store
+            index = get_pinecone_index()
+            if index is not None:
+                index.delete(ids=pinecone_ids, namespace=project_id)
+            else:
+                # Local fallback
+                ns = _local_store.get(project_id, [])
+                id_set = set(pinecone_ids)
+                _local_store[project_id] = [v for v in ns if v["id"] not in id_set]
+        except Exception as e:
+            logger.warning(f"Pinecone delete failed (non-fatal): {e}")
+
+    # 3. Delete chunks from DB
+    for c in chunks:
+        await db.delete(c)
+
+    # 4. Delete physical file
+    try:
+        filepath = Path(doc.file_path)
+        if filepath.exists():
+            filepath.unlink()
+    except Exception as e:
+        logger.warning(f"File delete failed (non-fatal): {e}")
+
+    # 5. Delete document record
+    await db.delete(doc)
+    await db.flush()
+
+    return {"deleted": True, "id": doc_id, "chunks_removed": len(pinecone_ids)}
+
+
+@app.get("/api/documents/{doc_id}/content")
+async def get_document_content(
+    doc_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return the full extracted text of a document, organized by pages."""
+    result = await db.execute(select(Document).where(Document.id == doc_id))
+    doc = result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(404, "Document not found")
+
+    # Get all chunks for this document, ordered by chunk_index
+    chunks_result = await db.execute(
+        select(Chunk).where(Chunk.document_id == doc_id).order_by(Chunk.chunk_index)
+    )
+    chunks = chunks_result.scalars().all()
+
+    # Build page-organized content
+    pages: dict[int, list[str]] = {}
+    for c in chunks:
+        pg = c.page_number or 1
+        pages.setdefault(pg, []).append(c.text)
+
+    return {
+        "id": str(doc.id),
+        "filename": doc.original_name,
+        "status": doc.status.value,
+        "page_count": doc.page_count or len(pages),
+        "pages": [
+            {"page_number": pg, "text": "\n\n".join(texts)}
+            for pg, texts in sorted(pages.items())
+        ],
+        "preview": doc.ocr_text_preview,
+    }
+
+
+# ══════════════════════════════════════════════════════
+# CONVERSATION ROUTES
+# ══════════════════════════════════════════════════════
+
+@app.get("/api/conversations/project/{project_id}")
+async def list_conversations(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(Conversation).where(
+            Conversation.project_id == project_id, Conversation.user_id == user.id
+        ).order_by(Conversation.updated_at.desc())
+    )
+    convos = result.scalars().all()
+    out = []
+    for c in convos:
+        # Get count + last question for preview
+        q_count = (await db.execute(
+            select(func.count(Query.id)).where(Query.conversation_id == c.id)
+        )).scalar() or 0
+        last_q = (await db.execute(
+            select(Query.original_question).where(Query.conversation_id == c.id)
+            .order_by(Query.created_at.desc()).limit(1)
+        )).scalar()
+        out.append({
+            "id": str(c.id), "title": c.title, "query_count": q_count,
+            "last_question": last_q,
+            "created_at": c.created_at.isoformat(),
+            "updated_at": c.updated_at.isoformat(),
+        })
+    return out
+
+
+@app.post("/api/conversations")
+async def create_conversation(
+    project_id: str = Body(...), title: str = Body("New Branch"),
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    convo = Conversation(project_id=project_id, user_id=user.id, title=title)
+    db.add(convo)
+    await db.flush()
+    await db.refresh(convo)
+    return {"id": str(convo.id), "title": convo.title, "created_at": convo.created_at.isoformat()}
+
+
+@app.put("/api/conversations/{convo_id}")
+async def rename_conversation(
+    convo_id: str, title: str = Body(..., embed=True),
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(Conversation).where(Conversation.id == convo_id))
+    convo = result.scalar_one_or_none()
+    if not convo:
+        raise HTTPException(404, "Conversation not found")
+    convo.title = title
+    await db.flush()
+    return {"id": str(convo.id), "title": convo.title}
+
+
+@app.delete("/api/conversations/{convo_id}")
+async def delete_conversation(
+    convo_id: str,
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(Conversation).where(Conversation.id == convo_id))
+    convo = result.scalar_one_or_none()
+    if not convo:
+        raise HTTPException(404, "Conversation not found")
+
+    # Delete all pipeline steps for queries in this conversation
+    queries_result = await db.execute(select(Query).where(Query.conversation_id == convo_id))
+    queries = queries_result.scalars().all()
+    for q in queries:
+        await db.execute(
+            select(PipelineStep).where(PipelineStep.query_id == q.id)
+        )
+        steps = (await db.execute(
+            select(PipelineStep).where(PipelineStep.query_id == q.id)
+        )).scalars().all()
+        for s in steps:
+            await db.delete(s)
+        await db.delete(q)
+
+    await db.delete(convo)
+    await db.flush()
+    return {"deleted": True, "id": convo_id}
+
+
+@app.get("/api/conversations/{convo_id}/queries")
+async def list_conversation_queries(
+    convo_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Query).where(Query.conversation_id == convo_id).order_by(Query.created_at.desc())
+    )
+    queries = result.scalars().all()
+    return [
+        {
+            "id": str(q.id), "question": q.original_question, "status": q.status.value,
+            "confidence": q.confidence, "structured_answer": q.structured_answer,
+            "sources_count": len(q.sources_used or []), "audit_passed": q.audit_passed,
+            "processing_time_ms": q.processing_time_ms, "created_at": q.created_at.isoformat(),
+        }
+        for q in queries
+    ]
+
+
 # ══════════════════════════════════════════════════════
 # QUERY / ANALYSIS ROUTES — The main pipeline
 # ══════════════════════════════════════════════════════
@@ -343,8 +567,30 @@ async def create_query(
     """
     Submit a question — triggers the full analysis pipeline.
     """
+    # Auto-create conversation if not provided
+    convo_id = req.conversation_id
+    if not convo_id:
+        convo = Conversation(
+            project_id=req.project_id, user_id=user.id,
+            title=req.question[:80],
+        )
+        db.add(convo)
+        await db.flush()
+        await db.refresh(convo)
+        convo_id = str(convo.id)
+    else:
+        # Update conversation's updated_at + auto-title if still "New Branch"
+        result_c = await db.execute(select(Conversation).where(Conversation.id == convo_id))
+        convo = result_c.scalar_one_or_none()
+        if convo:
+            convo.updated_at = datetime.now(timezone.utc)
+            if convo.title == "New Branch":
+                convo.title = req.question[:80]
+            await db.flush()
+
     query = Query(
         project_id=req.project_id,
+        conversation_id=convo_id,
         user_id=user.id,
         user_role=user.role,
         original_question=req.question,
@@ -405,6 +651,7 @@ async def create_query(
 
         return {
             "query_id": str(query.id),
+            "conversation_id": convo_id,
             "status": query.status.value,
             "structured_answer": result["structured_answer"],
             "raw_answer": result["raw_answer"],
@@ -549,6 +796,100 @@ async def project_stats(project_id: str, db: AsyncSession = Depends(get_db)):
         "chunks": chunk_count,
         "queries": query_count,
         "avg_confidence": round(float(avg_conf or 0) * 100, 1),
+    }
+
+
+@app.get("/api/stats/project/{project_id}/insights")
+async def project_insights(project_id: str, db: AsyncSession = Depends(get_db)):
+    """Aggregate real findings, red flags, confidence from all completed queries."""
+    result = await db.execute(
+        select(Query).where(
+            Query.project_id == project_id,
+            Query.structured_answer.isnot(None),
+        ).order_by(Query.created_at.desc())
+    )
+    queries = result.scalars().all()
+
+    all_findings = []
+    all_red_flags = []
+    all_sources = []
+    confidences = []
+    completeness_scores = []
+    risk_levels = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    audit_pass_count = 0
+    audit_total = 0
+    total_time = 0
+
+    for q in queries:
+        sa = q.structured_answer or {}
+        for f in (sa.get("findings") or []):
+            all_findings.append(f)
+            sev = (f.get("severity") or "info").lower()
+            if sev in risk_levels:
+                risk_levels[sev] += 1
+        for rf in (sa.get("red_flags") or []):
+            all_red_flags.append(rf)
+            sev = (rf.get("severity") or "medium").lower()
+            if sev in risk_levels:
+                risk_levels[sev] += 1
+        for s in (sa.get("sources") or []):
+            all_sources.append(s)
+        if sa.get("confidence") is not None:
+            confidences.append(sa["confidence"])
+        if q.completeness_score is not None:
+            completeness_scores.append(q.completeness_score)
+        if q.audit_passed is not None:
+            audit_total += 1
+            if q.audit_passed:
+                audit_pass_count += 1
+        if q.processing_time_ms:
+            total_time += q.processing_time_ms
+
+    # Compute risk score: weighted by severity
+    weights = {"critical": 25, "high": 15, "medium": 8, "low": 3, "info": 1}
+    total_risk_points = sum(risk_levels[k] * weights[k] for k in risk_levels)
+    max_possible = max(len(all_findings) + len(all_red_flags), 1) * 25
+    risk_score = min(round((total_risk_points / max_possible) * 100), 100) if all_findings or all_red_flags else 0
+    risk_level = "critical" if risk_score > 75 else "high" if risk_score > 50 else "medium" if risk_score > 25 else "low"
+
+    avg_confidence = round(sum(confidences) / len(confidences), 1) if confidences else 0
+    avg_completeness = round(sum(completeness_scores) / len(completeness_scores), 2) if completeness_scores else 0
+
+    # Unique source files
+    source_files = list({s.get("file") or s.get("filename") or "Unknown" for s in all_sources})
+
+    return {
+        "query_count": len(queries),
+        "risk": {
+            "score": risk_score,
+            "level": risk_level,
+            "breakdown": risk_levels,
+            "total_issues": len(all_findings) + len(all_red_flags),
+        },
+        "findings_count": len(all_findings),
+        "red_flags_count": len(all_red_flags),
+        "red_flags": all_red_flags[:10],
+        "confidence": {
+            "average": avg_confidence,
+            "min": min(confidences) if confidences else 0,
+            "max": max(confidences) if confidences else 0,
+            "distribution": {
+                "high": len([c for c in confidences if c >= 70]),
+                "medium": len([c for c in confidences if 40 <= c < 70]),
+                "low": len([c for c in confidences if c < 40]),
+            },
+        },
+        "completeness": {
+            "average": avg_completeness,
+        },
+        "audit": {
+            "total": audit_total,
+            "passed": audit_pass_count,
+            "rate": round(audit_pass_count / audit_total * 100) if audit_total else 0,
+        },
+        "sources_referenced": len(source_files),
+        "source_files": source_files[:20],
+        "total_processing_ms": total_time,
     }
 
 

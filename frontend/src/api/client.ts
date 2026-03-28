@@ -1,0 +1,339 @@
+/**
+ * AI DD — Real API Client
+ * Connects to FastAPI backend at localhost:8000
+ * Replaces ALL mock data with real endpoints.
+ */
+
+const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api';
+
+function getToken(): string | null {
+  return localStorage.getItem('aidd_token');
+}
+
+async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = { ...(opts.headers as Record<string, string> || {}) };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (opts.body && !(opts.body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await fetch(`${BASE}${path}`, { ...opts, headers });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || `Request failed: ${res.status}`);
+  }
+  return res.json();
+}
+
+// ── Auth ──────────────────────────────────────────────
+
+export interface AuthResponse {
+  token: string;
+  user: { id: string; email: string; name: string; role: string };
+}
+
+export async function apiRegister(name: string, email: string, password: string): Promise<AuthResponse> {
+  return request('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ full_name: name, email, password }),
+  });
+}
+
+export async function apiLogin(email: string, password: string): Promise<AuthResponse> {
+  return request('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function apiMe(): Promise<{ id: string; email: string; name: string; role: string }> {
+  return request('/auth/me');
+}
+
+export async function apiUpdateRole(role: string): Promise<{ role: string }> {
+  return request('/auth/role', { method: 'PUT', body: JSON.stringify(role) });
+}
+
+// ── Projects ──────────────────────────────────────────
+
+export interface Project {
+  id: string;
+  name: string;
+  company_name?: string;
+  industry?: string;
+  deal_type?: string;
+  description?: string;
+  document_count?: number;
+  query_count?: number;
+  created_at: string;
+}
+
+export async function apiCreateProject(data: {
+  name: string;
+  company_name?: string;
+  industry?: string;
+  deal_type?: string;
+  description?: string;
+}): Promise<Project> {
+  return request('/projects', { method: 'POST', body: JSON.stringify(data) });
+}
+
+export async function apiListProjects(): Promise<Project[]> {
+  return request('/projects');
+}
+
+export async function apiGetProject(id: string): Promise<Project> {
+  return request(`/projects/${id}`);
+}
+
+// ── Documents ─────────────────────────────────────────
+
+export interface DocInfo {
+  id: string;
+  filename: string;
+  status: string;
+  page_count: number | null;
+  chunk_count: number | null;
+  file_size: number;
+  preview: string;
+  error: string | null;
+  created_at: string;
+}
+
+export async function apiUploadDocument(projectId: string, file: File): Promise<{
+  id: string;
+  filename: string;
+  status: string;
+  size: number;
+}> {
+  const fd = new FormData();
+  fd.append('project_id', projectId);
+  fd.append('file', file);
+  return request('/documents/upload', { method: 'POST', body: fd });
+}
+
+export async function apiProcessDocument(docId: string): Promise<{
+  id: string;
+  status: string;
+  pages: number;
+  chunks: number;
+  preview: string;
+}> {
+  return request(`/documents/${docId}/process`, { method: 'POST' });
+}
+
+export async function apiListDocuments(projectId: string): Promise<DocInfo[]> {
+  return request(`/documents/project/${projectId}`);
+}
+
+export async function apiDeleteDocument(docId: string): Promise<{ deleted: boolean; id: string; chunks_removed: number }> {
+  return request(`/documents/${docId}`, { method: 'DELETE' });
+}
+
+export interface DocContent {
+  id: string;
+  filename: string;
+  status: string;
+  page_count: number;
+  pages: { page_number: number; text: string }[];
+  preview: string | null;
+}
+
+export async function apiGetDocumentContent(docId: string): Promise<DocContent> {
+  return request(`/documents/${docId}/content`);
+}
+
+// ── Conversations ────────────────────────────────────
+
+export interface ConversationInfo {
+  id: string;
+  title: string;
+  query_count: number;
+  last_question: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function apiListConversations(projectId: string): Promise<ConversationInfo[]> {
+  return request(`/conversations/project/${projectId}`);
+}
+
+export async function apiCreateConversation(projectId: string, title?: string): Promise<{ id: string; title: string; created_at: string }> {
+  return request('/conversations', { method: 'POST', body: JSON.stringify({ project_id: projectId, title: title || 'New Branch' }) });
+}
+
+export async function apiRenameConversation(convoId: string, title: string): Promise<{ id: string; title: string }> {
+  return request(`/conversations/${convoId}`, { method: 'PUT', body: JSON.stringify({ title }) });
+}
+
+export async function apiDeleteConversation(convoId: string): Promise<{ deleted: boolean; id: string }> {
+  return request(`/conversations/${convoId}`, { method: 'DELETE' });
+}
+
+export async function apiListConversationQueries(convoId: string): Promise<QuerySummary[]> {
+  return request(`/conversations/${convoId}/queries`);
+}
+
+// ── Queries / Analysis ────────────────────────────────
+
+export interface QueryResult {
+  query_id: string;
+  conversation_id?: string;
+  status: string;
+  structured_answer: StructuredAnswer;
+  raw_answer: string;
+  pipeline: PipelineStep[];
+  processing_time_ms: number;
+  sources: Source[];
+  audit: AuditDetails;
+  completeness: number;
+  errors: string[];
+}
+
+export interface StructuredAnswer {
+  summary: string;
+  confidence: number;
+  risk_level: string;
+  findings: Finding[];
+  red_flags: RedFlag[];
+  data_coverage: { score: number; available: string[]; missing: string[] };
+  metrics: Metric[];
+  recommendations: string[];
+  sources: Source[];
+  needs_more_data?: boolean;
+}
+
+export interface Finding {
+  id: string;
+  title: string;
+  severity: string;
+  confidence: number;
+  source: { file: string; page: number };
+  description: string;
+  metric_value?: string;
+  metric_label?: string;
+}
+
+export interface RedFlag {
+  title: string;
+  severity: string;
+  description: string;
+}
+
+export interface Metric {
+  label: string;
+  value: string;
+  trend?: string;
+  benchmark?: string;
+}
+
+export interface Source {
+  file?: string;
+  filename?: string;
+  page?: number;
+  relevance?: number;
+  score?: number;
+  chunk_id?: string;
+}
+
+export interface PipelineStep {
+  name: string;
+  status: string;
+  duration_ms: number;
+  input?: { summary?: string };
+  output?: { summary?: string };
+  input_summary?: string;
+  output_summary?: string;
+}
+
+export interface AuditDetails {
+  passed?: boolean;
+  hallucination_count?: number;
+  unsupported_claims?: string[];
+  accuracy_score?: number;
+  notes?: string;
+  error?: string;
+}
+
+export interface QuerySummary {
+  id: string;
+  question: string;
+  status: string;
+  confidence: number | null;
+  structured_answer: StructuredAnswer | null;
+  sources_count: number;
+  audit_passed: boolean | null;
+  processing_time_ms: number | null;
+  created_at: string;
+}
+
+export async function apiSubmitQuery(projectId: string, question: string, conversationId?: string, attachmentIds?: string[]): Promise<QueryResult> {
+  return request('/queries', {
+    method: 'POST',
+    body: JSON.stringify({ project_id: projectId, question, conversation_id: conversationId, attachment_ids: attachmentIds }),
+  });
+}
+
+export async function apiListQueries(projectId: string): Promise<QuerySummary[]> {
+  return request(`/queries/project/${projectId}`);
+}
+
+export async function apiGetQuery(queryId: string): Promise<{
+  id: string;
+  question: string;
+  rewritten: string;
+  sub_questions: string[];
+  status: string;
+  structured_answer: StructuredAnswer;
+  raw_answer: string;
+  completeness: number;
+  has_enough_data: boolean;
+  missing_data: string;
+  audit_passed: boolean;
+  audit_details: AuditDetails;
+  confidence: number;
+  sources: Source[];
+  processing_time_ms: number;
+  pipeline_steps: PipelineStep[];
+  created_at: string;
+}> {
+  return request(`/queries/${queryId}`);
+}
+
+// ── Stats ─────────────────────────────────────────────
+
+export interface ProjectStats {
+  documents: number;
+  indexed: number;
+  chunks: number;
+  queries: number;
+  avg_confidence: number;
+}
+
+export async function apiProjectStats(projectId: string): Promise<ProjectStats> {
+  return request(`/stats/project/${projectId}`);
+}
+
+export interface ProjectInsights {
+  query_count: number;
+  risk: { score: number; level: string; breakdown: Record<string, number>; total_issues: number };
+  findings_count: number;
+  red_flags_count: number;
+  red_flags: RedFlag[];
+  confidence: { average: number; min: number; max: number; distribution: { high: number; medium: number; low: number } };
+  completeness: { average: number };
+  audit: { total: number; passed: number; rate: number };
+  sources_referenced: number;
+  source_files: string[];
+  total_processing_ms: number;
+}
+
+export async function apiProjectInsights(projectId: string): Promise<ProjectInsights> {
+  return request(`/stats/project/${projectId}/insights`);
+}
+
+// ── Pipeline tracker ──────────────────────────────────
+
+export async function apiPipelineStatus(queryId: string): Promise<PipelineStep[]> {
+  return request(`/pipeline/status/${queryId}`);
+}

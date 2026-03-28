@@ -48,21 +48,26 @@ def _extract_pdf(filepath: str) -> dict:
         # If less than 50 chars, page is likely scanned — run OCR
         if len(text) < 50:
             try:
-                # Render page at 300 DPI for good OCR quality
                 pix = page.get_pixmap(matrix=fitz.Matrix(300/72, 300/72))
-                # Use fitz built-in OCR if available, else pytesseract
+                png_bytes = pix.tobytes("png")
+
+                # Try pytesseract first (most reliable)
                 try:
-                    tp = page.get_textpage_ocr(flags=fitz.TEXT_PRESERVE_WHITESPACE)
-                    text = page.get_text("text", textpage=tp).strip()
-                    method = "fitz_ocr"
-                except Exception:
-                    # Fallback to pytesseract
                     import pytesseract
                     from PIL import Image
                     import io
-                    img = Image.open(io.BytesIO(pix.tobytes("png")))
+                    img = Image.open(io.BytesIO(png_bytes))
                     text = pytesseract.image_to_string(img).strip()
                     method = "tesseract"
+                except ImportError:
+                    # pytesseract not installed — try fitz built-in OCR
+                    try:
+                        tp = page.get_textpage_ocr()
+                        text = page.get_text("text", textpage=tp).strip()
+                        method = "fitz_ocr"
+                    except Exception:
+                        text = "[OCR unavailable — install tesseract]"
+                        method = "failed"
             except Exception as e:
                 logger.warning(f"OCR failed for page {i+1}: {e}")
                 text = f"[OCR FAILED: {str(e)}]"
