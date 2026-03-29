@@ -19,8 +19,10 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_KEY: str = ""  # service_role key for storage operations
     SUPABASE_BUCKET: str = "documents"
 
-    # Redis (Upstash for cloud)
-    REDIS_URL: str = "redis://localhost:6379/0"
+    # Redis / Upstash
+    REDIS_URL: str = ""
+    UPSTASH_REDIS_REST_URL: str = ""
+    UPSTASH_REDIS_REST_TOKEN: str = ""
 
     # JWT
     JWT_SECRET: str = "change-me-in-production-please"
