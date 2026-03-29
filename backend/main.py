@@ -24,6 +24,7 @@ from sqlalchemy import select, update, func
 from backend.core.config import get_settings
 from backend.core.database import get_db, engine, Base, SessionLocal
 from backend.core.security import hash_pw, verify_pw, create_token, decode_token
+from backend.core.storage import upload_file, download_to_temp, delete_file
 from backend.core.models import (
     User, UserRole, Project, Document, DocStatus, Chunk,
     Conversation, Query, QueryStatus, PipelineStep, AuditLog
@@ -41,10 +42,6 @@ app.add_middleware(
 )
 
 security = HTTPBearer(auto_error=False)
-
-# Upload directory
-UPLOAD_DIR = Path(settings.UPLOAD_DIR)
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXTS = {".pdf", ".docx", ".xlsx", ".xls", ".csv", ".tsv",
                 ".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp", ".txt", ".md"}
@@ -222,20 +219,16 @@ async def upload_document(
     if len(content) > settings.MAX_FILE_MB * 1024 * 1024:
         raise HTTPException(400, f"File exceeds {settings.MAX_FILE_MB}MB limit")
 
-    # Save file
+    # Save file to Supabase Storage (or local fallback)
     file_id = str(uuid.uuid4())
-    proj_dir = UPLOAD_DIR / project_id
-    proj_dir.mkdir(parents=True, exist_ok=True)
     filename = f"{file_id}{ext}"
-    filepath = proj_dir / filename
-    with open(filepath, "wb") as f:
-        f.write(content)
+    storage_path = await asyncio.to_thread(upload_file, project_id, file_id, ext, content)
 
     doc = Document(
         project_id=project_id,
         filename=filename,
         original_name=file.filename,
-        file_path=str(filepath),
+        file_path=storage_path,
         file_size=len(content),
         mime_type=file.content_type,
         uploaded_by=user.id,
@@ -261,9 +254,20 @@ async def _process_document_bg(doc_id: str, file_path: str, original_name: str, 
                 logger.error(f"Document {doc_id} not found in DB")
                 return
 
-            # 1. Extract text (CPU-bound — run in thread pool)
-            logger.info(f"Processing document {doc_id}: extracting text from {original_name}")
-            extraction = await asyncio.to_thread(extract_text, file_path)
+            # 1. Download file from storage to temp, then extract text
+            logger.info(f"Processing document {doc_id}: downloading {original_name}")
+            ext = Path(original_name).suffix.lower()
+            temp_path = await asyncio.to_thread(download_to_temp, file_path, ext)
+
+            try:
+                logger.info(f"Processing document {doc_id}: extracting text")
+                extraction = await asyncio.to_thread(extract_text, temp_path)
+            finally:
+                # Clean up temp file
+                try:
+                    os.unlink(temp_path)
+                except Exception:
+                    pass
 
             if not extraction["full_text"].strip():
                 doc.status = DocStatus.FAILED
@@ -420,11 +424,9 @@ async def delete_document(
     for c in chunks:
         await db.delete(c)
 
-    # 4. Delete physical file
+    # 4. Delete file from storage (Supabase or local)
     try:
-        filepath = Path(doc.file_path)
-        if filepath.exists():
-            filepath.unlink()
+        await asyncio.to_thread(delete_file, doc.file_path)
     except Exception as e:
         logger.warning(f"File delete failed (non-fatal): {e}")
 

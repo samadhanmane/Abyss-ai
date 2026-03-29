@@ -14,7 +14,12 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://postgres:pass@localhost:5432/postgres"
     DATABASE_URL_SYNC: str = "postgresql://postgres:pass@localhost:5432/postgres"
 
-    # Redis
+    # Supabase Storage
+    SUPABASE_URL: str = ""
+    SUPABASE_SERVICE_KEY: str = ""  # service_role key for storage operations
+    SUPABASE_BUCKET: str = "documents"
+
+    # Redis (Upstash for cloud)
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # JWT
@@ -36,7 +41,7 @@ class Settings(BaseSettings):
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
     EMBEDDING_DIM: int = 384
 
-    # Upload
+    # Upload (UPLOAD_DIR used as local temp cache; primary storage is Supabase)
     UPLOAD_DIR: str = "./uploads"
     MAX_FILE_MB: int = 100
 

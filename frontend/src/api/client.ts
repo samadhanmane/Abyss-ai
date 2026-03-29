@@ -1,10 +1,10 @@
 /**
  * AI DD — Real API Client
- * Connects to FastAPI backend at localhost:8000
- * Replaces ALL mock data with real endpoints.
+ * Cloud: Set VITE_API_URL env var (e.g. https://ai-dd-backend.hf.space/api)
+ * Local: Falls back to localhost:8000/api (proxied by Vite in dev)
  */
 
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api';
+const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
 function getToken(): string | null {
   return localStorage.getItem('aidd_token');
