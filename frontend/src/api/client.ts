@@ -51,7 +51,7 @@ export async function apiMe(): Promise<{ id: string; email: string; name: string
 }
 
 export async function apiUpdateRole(role: string): Promise<{ role: string }> {
-  return request('/auth/role', { method: 'PUT', body: JSON.stringify(role) });
+  return request('/auth/role', { method: 'PUT', body: JSON.stringify(role), headers: { 'Content-Type': 'application/json' } });
 }
 
 // ── Projects ──────────────────────────────────────────

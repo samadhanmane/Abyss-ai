@@ -10,9 +10,9 @@ class Settings(BaseSettings):
     APP_NAME: str = "AI DD Platform"
     DEBUG: bool = True
 
-    # Database
-    DATABASE_URL: str = "postgresql+asyncpg://aidd:aidd_dev@localhost:5432/aidd"
-    DATABASE_URL_SYNC: str = "postgresql://aidd:aidd_dev@localhost:5432/aidd"
+    # Database (Supabase PostgreSQL)
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:pass@localhost:5432/postgres"
+    DATABASE_URL_SYNC: str = "postgresql://postgres:pass@localhost:5432/postgres"
 
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"

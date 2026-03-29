@@ -4,10 +4,40 @@ Uses PyMuPDF for PDFs, Tesseract for scanned/image docs, python-docx for Word.
 """
 import fitz  # PyMuPDF
 import os
+import shutil
 import logging
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# ── Tesseract auto-detection on Windows ───────────────
+_TESSERACT_PATHS = [
+    r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+    r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+    r"C:\Users\{user}\AppData\Local\Tesseract-OCR\tesseract.exe",
+]
+
+def _configure_tesseract():
+    """Auto-detect Tesseract binary on Windows and configure pytesseract."""
+    try:
+        import pytesseract
+        # Already on PATH?
+        if shutil.which("tesseract"):
+            return True
+        # Try common Windows install locations
+        for p in _TESSERACT_PATHS:
+            expanded = p.format(user=os.environ.get("USERNAME", ""))
+            if os.path.isfile(expanded):
+                pytesseract.pytesseract.tesseract_cmd = expanded
+                logger.info(f"Tesseract found at: {expanded}")
+                return True
+        logger.warning("Tesseract not found on system. Scanned PDF/image OCR will use fitz fallback.")
+        return False
+    except ImportError:
+        logger.warning("pytesseract not installed. Scanned PDF/image OCR will use fitz fallback.")
+        return False
+
+_TESSERACT_AVAILABLE = _configure_tesseract()
 
 # Supported extensions
 PDF_EXTS = {".pdf"}
@@ -52,22 +82,19 @@ def _extract_pdf(filepath: str) -> dict:
                 png_bytes = pix.tobytes("png")
 
                 # Try pytesseract first (most reliable)
-                try:
-                    import pytesseract
-                    from PIL import Image
-                    import io
-                    img = Image.open(io.BytesIO(png_bytes))
-                    text = pytesseract.image_to_string(img).strip()
-                    method = "tesseract"
-                except ImportError:
-                    # pytesseract not installed — try fitz built-in OCR
+                if _TESSERACT_AVAILABLE:
                     try:
-                        tp = page.get_textpage_ocr()
-                        text = page.get_text("text", textpage=tp).strip()
-                        method = "fitz_ocr"
-                    except Exception:
-                        text = "[OCR unavailable — install tesseract]"
-                        method = "failed"
+                        import pytesseract
+                        from PIL import Image
+                        import io
+                        img = Image.open(io.BytesIO(png_bytes))
+                        text = pytesseract.image_to_string(img).strip()
+                        method = "tesseract"
+                    except Exception as te:
+                        logger.warning(f"Tesseract failed for page {i+1}: {te}, trying fitz OCR")
+                        text, method = _fitz_ocr_fallback(page)
+                else:
+                    text, method = _fitz_ocr_fallback(page)
             except Exception as e:
                 logger.warning(f"OCR failed for page {i+1}: {e}")
                 text = f"[OCR FAILED: {str(e)}]"
@@ -80,34 +107,57 @@ def _extract_pdf(filepath: str) -> dict:
     return {"full_text": full_text, "pages": pages, "page_count": len(pages)}
 
 
+def _fitz_ocr_fallback(page) -> tuple[str, str]:
+    """Try fitz built-in OCR on a page. Returns (text, method)."""
+    try:
+        tp = page.get_textpage_ocr()
+        text = page.get_text("text", textpage=tp).strip()
+        if text:
+            return text, "fitz_ocr"
+        return "[No text extracted]", "fitz_ocr_empty"
+    except Exception:
+        return "[OCR unavailable — install Tesseract for best results]", "no_ocr"
+
+
 def _extract_image(filepath: str) -> dict:
     """Extract text from an image file using OCR."""
+    if _TESSERACT_AVAILABLE:
+        try:
+            import pytesseract
+            from PIL import Image
+            img = Image.open(filepath)
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            text = pytesseract.image_to_string(img).strip()
+            return {
+                "full_text": text,
+                "pages": [{"page_num": 1, "text": text, "method": "tesseract"}],
+                "page_count": 1,
+            }
+        except Exception as e:
+            logger.warning(f"Tesseract image OCR failed: {e}, trying fitz fallback")
+
+    # Fitz fallback for images
     try:
-        import pytesseract
-        from PIL import Image
-        img = Image.open(filepath)
-        # Convert to RGB if necessary (RGBA, palette, etc.)
-        if img.mode not in ("RGB", "L"):
-            img = img.convert("RGB")
-        text = pytesseract.image_to_string(img).strip()
-        return {
-            "full_text": text,
-            "pages": [{"page_num": 1, "text": text, "method": "tesseract"}],
-            "page_count": 1,
-        }
-    except ImportError:
-        # If pytesseract not installed, try fitz
         doc = fitz.open(filepath)
         page = doc[0]
         try:
             tp = page.get_textpage_ocr(flags=fitz.TEXT_PRESERVE_WHITESPACE)
             text = page.get_text("text", textpage=tp).strip()
+            method = "fitz_ocr"
         except Exception:
-            text = "[Image OCR not available — install pytesseract]"
+            text = "[Image OCR requires Tesseract — install via: winget install UB-Mannheim.TesseractOCR]"
+            method = "no_ocr"
         doc.close()
         return {
             "full_text": text,
-            "pages": [{"page_num": 1, "text": text, "method": "fitz_ocr"}],
+            "pages": [{"page_num": 1, "text": text, "method": method}],
+            "page_count": 1,
+        }
+    except Exception as e:
+        return {
+            "full_text": f"[Image read error: {e}]",
+            "pages": [{"page_num": 1, "text": f"[Error: {e}]", "method": "failed"}],
             "page_count": 1,
         }
 

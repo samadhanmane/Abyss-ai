@@ -36,6 +36,8 @@ settings = get_settings()
 # ── LLM Client (Groq — Llama 3.3 70B) ────────────────
 
 def get_llm():
+    if not settings.GROQ_API_KEY:
+        raise ValueError("GROQ_API_KEY not configured. Get a free key at https://console.groq.com")
     return Groq(api_key=settings.GROQ_API_KEY)
 
 

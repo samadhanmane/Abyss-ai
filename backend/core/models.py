@@ -7,10 +7,37 @@ import enum
 from datetime import datetime, timezone
 from sqlalchemy import (
     Column, String, Integer, Boolean, DateTime, Float,
-    Enum as SQLEnum, ForeignKey, Text, JSON, BigInteger
+    Enum as SQLEnum, ForeignKey, Text, JSON, BigInteger, TypeDecorator, CHAR
 )
-from sqlalchemy.dialects.postgresql import UUID
 from backend.core.database import Base
+
+
+# Database-agnostic UUID type (works with both PostgreSQL and SQLite)
+class GUID(TypeDecorator):
+    """Platform-independent GUID type. Uses CHAR(36) for SQLite, native UUID for PostgreSQL."""
+    impl = CHAR
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+            return dialect.type_descriptor(PG_UUID(as_uuid=True))
+        else:
+            return dialect.type_descriptor(CHAR(36))
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return value
+        if dialect.name == "postgresql":
+            return value if isinstance(value, uuid.UUID) else uuid.UUID(value)
+        return str(value)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return value
+        if isinstance(value, uuid.UUID):
+            return value
+        return uuid.UUID(value)
 
 
 # ── Enums ──────────────────────────────────────────────
@@ -57,7 +84,7 @@ class Severity(str, enum.Enum):
 
 class User(Base):
     __tablename__ = "users"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     email = Column(String(255), unique=True, nullable=False, index=True)
     hashed_password = Column(String(255), nullable=False)
     full_name = Column(String(255), nullable=False)
@@ -70,13 +97,13 @@ class User(Base):
 
 class Project(Base):
     __tablename__ = "projects"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     name = Column(String(255), nullable=False)
     company_name = Column(String(255))
     industry = Column(String(255))
     deal_type = Column(String(100))
     description = Column(Text)
-    owner_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    owner_id = Column(GUID(), ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
@@ -84,8 +111,8 @@ class Project(Base):
 
 class Document(Base):
     __tablename__ = "documents"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
     filename = Column(String(500), nullable=False)
     original_name = Column(String(500), nullable=False)
     file_path = Column(String(1000), nullable=False)
@@ -96,7 +123,7 @@ class Document(Base):
     chunk_count = Column(Integer, default=0)
     ocr_text_preview = Column(Text)  # First 500 chars for quick preview
     error_message = Column(Text)
-    uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"))
+    uploaded_by = Column(GUID(), ForeignKey("users.id"))
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
@@ -104,9 +131,9 @@ class Document(Base):
 
 class Chunk(Base):
     __tablename__ = "chunks"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    document_id = Column(UUID(as_uuid=True), ForeignKey("documents.id"), nullable=False, index=True)
-    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    document_id = Column(GUID(), ForeignKey("documents.id"), nullable=False, index=True)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
     chunk_index = Column(Integer, nullable=False)
     text = Column(Text, nullable=False)
     page_number = Column(Integer)
@@ -119,9 +146,9 @@ class Chunk(Base):
 
 class Conversation(Base):
     __tablename__ = "conversations"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    user_id = Column(GUID(), ForeignKey("users.id"), nullable=False)
     title = Column(String(500), nullable=False, default="New Branch")
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
@@ -132,10 +159,10 @@ class Conversation(Base):
 
 class Query(Base):
     __tablename__ = "queries"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True)
-    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=True, index=True)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    conversation_id = Column(GUID(), ForeignKey("conversations.id"), nullable=True, index=True)
+    user_id = Column(GUID(), ForeignKey("users.id"), nullable=False)
     user_role = Column(SQLEnum(UserRole, values_callable=lambda e: [m.value for m in e]))
 
     # Input
@@ -175,8 +202,8 @@ class Query(Base):
 
 class PipelineStep(Base):
     __tablename__ = "pipeline_steps"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    query_id = Column(UUID(as_uuid=True), ForeignKey("queries.id"), nullable=False, index=True)
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    query_id = Column(GUID(), ForeignKey("queries.id"), nullable=False, index=True)
     step_name = Column(String(100), nullable=False)
     step_order = Column(Integer, nullable=False)
     status = Column(String(50), default="pending")  # pending, running, completed, failed, skipped
@@ -192,9 +219,9 @@ class PipelineStep(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"))
-    project_id = Column(UUID(as_uuid=True))
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id = Column(GUID(), ForeignKey("users.id"))
+    project_id = Column(GUID())
     action = Column(String(100), nullable=False)
     resource_type = Column(String(100))
     resource_id = Column(String(255))

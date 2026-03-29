@@ -5,7 +5,6 @@ All routes in one file for clarity. Split into routers for production.
 import os
 import uuid
 import json
-import shutil
 import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
@@ -250,22 +249,34 @@ async def upload_document(
 
 async def _process_document_bg(doc_id: str, file_path: str, original_name: str, project_id: str):
     """Background task: OCR → chunk → embed → index. Runs with its own DB session."""
+    from backend.modules.ocr.processor import extract_text
+    from backend.modules.ocr.chunker import chunk_document
+    from backend.modules.ocr.vector_store import upsert_chunks
+
     async with SessionLocal() as db:
         try:
             result = await db.execute(select(Document).where(Document.id == doc_id))
             doc = result.scalar_one_or_none()
             if not doc:
+                logger.error(f"Document {doc_id} not found in DB")
                 return
 
             # 1. Extract text (CPU-bound — run in thread pool)
-            from backend.modules.ocr.processor import extract_text
+            logger.info(f"Processing document {doc_id}: extracting text from {original_name}")
             extraction = await asyncio.to_thread(extract_text, file_path)
+
+            if not extraction["full_text"].strip():
+                doc.status = DocStatus.FAILED
+                doc.error_message = "No text could be extracted from document"
+                await db.commit()
+                logger.warning(f"Document {doc_id}: no text extracted")
+                return
 
             doc.page_count = extraction["page_count"]
             doc.ocr_text_preview = extraction["full_text"][:500]
 
             # 2. Chunk (CPU-bound)
-            from backend.modules.ocr.chunker import chunk_document
+            logger.info(f"Document {doc_id}: chunking {len(extraction['full_text'])} chars")
             chunks = await asyncio.to_thread(
                 chunk_document,
                 full_text=extraction["full_text"],
@@ -273,6 +284,13 @@ async def _process_document_bg(doc_id: str, file_path: str, original_name: str, 
                 document_id=str(doc.id),
                 filename=original_name,
             )
+
+            if not chunks:
+                doc.status = DocStatus.FAILED
+                doc.error_message = "Document produced no chunks after processing"
+                await db.commit()
+                logger.warning(f"Document {doc_id}: no chunks produced")
+                return
 
             # 3. Save chunks to DB
             for c in chunks:
@@ -287,26 +305,31 @@ async def _process_document_bg(doc_id: str, file_path: str, original_name: str, 
                 )
                 db.add(chunk_record)
 
-            # 4. Embed + index in Pinecone (CPU + network bound)
-            from backend.modules.ocr.vector_store import upsert_chunks
+            # 4. Embed + index in vector store (CPU + network bound)
+            logger.info(f"Document {doc_id}: embedding {len(chunks)} chunks")
             indexed = await asyncio.to_thread(upsert_chunks, str(doc.project_id), chunks)
 
             doc.chunk_count = indexed
             doc.status = DocStatus.INDEXED
             await db.commit()
-            logger.info(f"Document {doc_id} processed: {extraction['page_count']} pages, {indexed} chunks")
+            logger.info(f"Document {doc_id} processed: {extraction['page_count']} pages, {indexed} chunks indexed")
 
         except Exception as e:
-            logger.error(f"Background processing failed for {doc_id}: {e}")
+            logger.error(f"Background processing failed for {doc_id}: {e}", exc_info=True)
             try:
+                await db.rollback()
                 result = await db.execute(select(Document).where(Document.id == doc_id))
                 doc = result.scalar_one_or_none()
                 if doc:
                     doc.status = DocStatus.FAILED
                     doc.error_message = str(e)[:500]
                     await db.commit()
-            except Exception:
-                await db.rollback()
+            except Exception as inner_e:
+                logger.error(f"Failed to update error status for {doc_id}: {inner_e}")
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
 
 
 @app.post("/api/documents/{doc_id}/process")
@@ -520,9 +543,6 @@ async def delete_conversation(
     queries_result = await db.execute(select(Query).where(Query.conversation_id == convo_id))
     queries = queries_result.scalars().all()
     for q in queries:
-        await db.execute(
-            select(PipelineStep).where(PipelineStep.query_id == q.id)
-        )
         steps = (await db.execute(
             select(PipelineStep).where(PipelineStep.query_id == q.id)
         )).scalars().all()

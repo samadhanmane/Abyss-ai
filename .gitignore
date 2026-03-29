@@ -20,6 +20,7 @@ dist/
 # Data
 uploads/
 chroma_data/
+*.db
 
 # OS
 .DS_Store
