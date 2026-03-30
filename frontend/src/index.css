@@ -52,49 +52,53 @@
   --shadow-amber: 0 4px 20px rgba(200,120,0,0.15);
 }
 
-/* ── Light theme ── */
+/* ── Light theme — refined, warm, professional ── */
 [data-theme="light"] {
-  --ocean-black:    #F0F4F8;
-  --ocean-deep:     #E8EDF2;
-  --ocean-mid:      #D8E0E8;
-  --ocean-teal:     #C8D4DE;
-  --ocean-lit:      #B0C4D4;
-  --ocean-bright:   #7BA3BD;
-  --ray-color:      #0077A8;
-  --ray-glow:       #005F8A;
-  --particle-white: #0077A8;
-  --surface-glow:   rgba(0,119,168,0.15);
-  --abyss:          #F0F4F8;
-  --deep:           #E8EDF2;
-  --mid:            #D8E0E8;
-  --surface:        #C8D4DE;
-  --glow:           #0077A8;
-  --glow-soft:      #B0C4D4;
-  --glow-dim:       #8FA8BC;
-  --ray:            #005F8A;
-  --particle:       #0077A8;
-  --foam:           #1A3A4A;
-  --text-bright:    #0F1A24;
-  --text-mid:       #1E3448;
-  --text-deep:      #2A5070;
-  --text-abyss:     #6B8FAA;
-  --glass-bg:        rgba(255,255,255,0.65);
-  --glass-bg-2:      rgba(255,255,255,0.50);
-  --glass-border:    rgba(0,119,168,0.20);
-  --glass-border-hi: rgba(0,119,168,0.35);
-  --shadow-deep: 0 8px 40px rgba(0,0,0,0.08);
-  --shadow-glow: 0 0 32px rgba(0,119,168,0.08);
-  --shadow-lift: 0 24px 64px rgba(0,0,0,0.10),
-                 0 0 48px rgba(0,119,168,0.06);
-  --shadow-ray:  0 0 60px rgba(0,119,168,0.06);
-  --text-primary: #0F1A24;
-  --text-secondary: #1E3448;
-  --text-muted: #6B8FAA;
-  --bg-page: #E8EDF2;
-  --amber-20: rgba(180,100,0,0.15);
-  --amber-40: rgba(180,100,0,0.30);
-  --shadow-amber: 0 4px 20px rgba(180,100,0,0.10);
+  --ocean-black:    #F8FAFB;
+  --ocean-deep:     #F1F5F8;
+  --ocean-mid:      #E4EBF0;
+  --ocean-teal:     #D0DBE4;
+  --ocean-lit:      #B8CCDA;
+  --ocean-bright:   #8AAFC5;
+  --ray-color:      #0A7EA4;
+  --ray-glow:       #087892;
+  --particle-white: rgba(10,126,164,0.35);
+  --surface-glow:   rgba(10,126,164,0.08);
+  --abyss:          #F8FAFB;
+  --deep:           #F1F5F8;
+  --mid:            #E4EBF0;
+  --surface:        #D0DBE4;
+  --glow:           #0A7EA4;
+  --glow-soft:      #C4D8E4;
+  --glow-dim:       #94B5CA;
+  --ray:            #087892;
+  --particle:       rgba(10,126,164,0.25);
+  --foam:           #1C3A4C;
+  --text-bright:    #1A2B38;
+  --text-mid:       #2C4456;
+  --text-deep:      #3D6680;
+  --text-abyss:     #8AAFC5;
+  --glass-bg:        rgba(255,255,255,0.72);
+  --glass-bg-2:      rgba(255,255,255,0.55);
+  --glass-border:    rgba(10,126,164,0.14);
+  --glass-border-hi: rgba(10,126,164,0.28);
+  --shadow-deep: 0 4px 24px rgba(30,60,90,0.06);
+  --shadow-glow: 0 0 24px rgba(10,126,164,0.06);
+  --shadow-lift: 0 12px 40px rgba(30,60,90,0.08),
+                 0 0 32px rgba(10,126,164,0.04);
+  --shadow-ray:  0 0 40px rgba(10,126,164,0.05);
+  --text-primary: #1A2B38;
+  --text-secondary: #2C4456;
+  --text-muted: #8AAFC5;
+  --bg-page: #F1F5F8;
+  --amber-20: rgba(180,110,20,0.12);
+  --amber-40: rgba(180,110,20,0.24);
+  --shadow-amber: 0 4px 16px rgba(180,110,20,0.08);
 }
+
+/* Hide ocean background effects in light mode */
+[data-theme="light"] .ocean-fx { opacity: 0.15; }
+[data-theme="light"] body { background: #F1F5F8; }
 
 * {
   box-sizing: border-box;

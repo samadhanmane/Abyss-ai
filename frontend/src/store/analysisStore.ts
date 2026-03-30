@@ -404,7 +404,30 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       const convoId = get().currentConversation?.id;
       const r = await apiSubmitQuery(p.id, text, convoId);
       const sa = r.structured_answer;
-      const has = (sa?.findings?.length ?? 0) > 0 || (sa?.metrics?.length ?? 0) > 0;
+      const has = !!(sa && (
+        (sa.findings?.length ?? 0) > 0 ||
+        (sa.metrics?.length ?? 0) > 0 ||
+        (sa.red_flags?.length ?? 0) > 0 ||
+        (sa.confidence != null && sa.confidence > 0) ||
+        (sa.data_coverage?.score != null)
+      ));
+
+      // Auto-detect best graph type from the data
+      let graphType: 'bar' | 'ring' | 'gauge' | null = null;
+      if (has && sa) {
+        const q = text.toLowerCase();
+        if (q.includes('graph') || q.includes('chart') || q.includes('compare') || (sa.findings?.length ?? 0) >= 2) {
+          graphType = 'bar';
+        } else if (q.includes('confidence') || q.includes('accuracy') || q.includes('coverage')) {
+          graphType = 'ring';
+        } else if (q.includes('risk') || q.includes('score') || q.includes('gauge')) {
+          graphType = 'gauge';
+        } else if ((sa.findings?.length ?? 0) > 0) {
+          graphType = 'bar';
+        } else {
+          graphType = 'ring';
+        }
+      }
 
       // If a new conversation was auto-created, track it
       if (r.conversation_id && !convoId) {
@@ -421,7 +444,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
         messages: [...s.messages, {
           id: crypto.randomUUID(), role: 'assistant' as const,
           text: sa?.summary || r.raw_answer?.slice(0, 300) || 'Done.',
-          hasGraph: has, graphType: has ? 'bar' : null,
+          hasGraph: has, graphType,
           graphData: sa as unknown as Record<string, unknown>,
           timestamp: new Date(),
         }],

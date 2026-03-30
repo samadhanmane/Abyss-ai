@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { ChatMessage as ChatMessageType } from '@/types/analysis';
 import type { StructuredAnswer as SA } from '@/api/client';
 import StructuredAnswerView from './StructuredAnswer';
+import InlineGraph from './InlineGraph';
 
 interface Props {
   message: ChatMessageType;
@@ -77,6 +78,10 @@ export default function ChatMessage({ message }: Props) {
       {/* Full structured answer */}
       {hasStructured && !sa.needs_more_data && (
         <div className="space-y-3">
+          {/* Inline chart when graph type is set */}
+          {message.graphType && (
+            <InlineGraph graphType={message.graphType} graphData={message.graphData} />
+          )}
           <StructuredAnswerView data={sa} />
 
           {/* Toggle buttons */}

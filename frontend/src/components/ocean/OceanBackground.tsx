@@ -9,7 +9,7 @@ import Particles from './Particles';
 const OceanBackground = memo(function OceanBackground() {
   return (
     <div
-      className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+      className="fixed inset-0 z-0 pointer-events-none overflow-hidden ocean-fx"
       aria-hidden="true"
       style={{ background: '#010D0A' }}
     >
