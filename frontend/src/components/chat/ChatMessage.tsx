@@ -12,8 +12,13 @@ interface Props {
 export default function ChatMessage({ message }: Props) {
   const isUser = message.role === 'user';
   const sa = message.graphData as unknown as SA | undefined;
-  const hasStructured = !isUser && message.hasGraph && sa;
+  // Show structured view (findings/flags/coverage) — collapsed by default, expandable
+  const hasStructured = !isUser && sa && (
+    (sa.findings?.length ?? 0) > 0 ||
+    (sa.red_flags?.length ?? 0) > 0
+  );
   const [showRaw, setShowRaw] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   /* ── User bubble ── */
   if (isUser) {
@@ -75,15 +80,25 @@ export default function ChatMessage({ message }: Props) {
         )}
       </div>
 
-      {/* Full structured answer */}
-      {hasStructured && !sa.needs_more_data && (
-        <div className="space-y-3">
-          {/* Inline chart — only when user explicitly asked for one */}
-          {message.graphType && <InlineGraph graphType={message.graphType} graphData={message.graphData} />}
-          <StructuredAnswerView data={sa} />
+      {/* Inline chart — only when user explicitly asked for one */}
+      {message.graphType && <InlineGraph graphType={message.graphType} graphData={message.graphData} />}
 
-          {/* Toggle buttons */}
-          <div className="flex gap-2 pt-1">
+      {/* Structured answer — collapsed by default, toggle to expand */}
+      {hasStructured && !sa.needs_more_data && (
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDetails(v => !v)}
+              className="pressable text-[11px] font-medium rounded-full px-3.5 py-[5px] transition-all"
+              style={{
+                background: showDetails ? 'rgba(0,180,216,0.12)' : 'rgba(0,180,216,0.08)',
+                border: '1px solid rgba(0,180,216,0.18)',
+                color: 'var(--glow)',
+              }}
+            >
+              {showDetails ? 'Hide Details' : `View Details (${sa.findings?.length ?? 0} findings, ${sa.red_flags?.length ?? 0} flags)`}
+            </button>
             <button
               type="button"
               onClick={() => setShowRaw(v => !v)}
@@ -94,27 +109,34 @@ export default function ChatMessage({ message }: Props) {
                 color: 'var(--glow)',
               }}
             >
-              {showRaw ? 'Hide Raw Answer' : 'Show Raw Answer'}
+              {showRaw ? 'Hide Raw' : 'Raw JSON'}
             </button>
           </div>
 
-          {/* Raw answer expandable */}
+          <AnimatePresence>
+            {showDetails && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                <StructuredAnswerView data={sa} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           <AnimatePresence>
             {showRaw && (
               <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.3 }}
-                className="overflow-hidden"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
               >
                 <pre
-                  className="glass rounded-[16px] p-4 text-[11px] whitespace-pre-wrap overflow-x-auto"
-                  style={{
-                    color: 'var(--text-secondary)',
-                    lineHeight: 1.65,
-                    fontFamily: 'inherit',
-                  }}
+                  className="glass rounded-[16px] p-4 text-[11px] whitespace-pre-wrap overflow-x-auto max-h-[400px]"
+                  style={{ color: 'var(--text-secondary)', lineHeight: 1.65, fontFamily: 'inherit' }}
                 >
                   {JSON.stringify(sa, null, 2)}
                 </pre>
@@ -124,7 +146,7 @@ export default function ChatMessage({ message }: Props) {
         </div>
       )}
 
-      {/* Needs data — still show coverage info */}
+      {/* Needs data — show coverage info inline */}
       {hasStructured && sa.needs_more_data && sa.data_coverage && (
         <StructuredAnswerView data={sa} />
       )}
