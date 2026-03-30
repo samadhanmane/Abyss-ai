@@ -27,7 +27,7 @@ export function OceanParticles() {
         data[off] = x;
         data[off + 1] = y;
         data[off + 2] = Math.random() < 0.08 ? 2.5 + Math.random() * 1.5 : 0.6 + Math.random() * 1.2;
-        data[off + 3] = isLit ? 0.15 + Math.random() * 0.55 : 0.03 + Math.random() * 0.12;
+        data[off + 3] = isLit ? 0.25 + Math.random() * 0.55 : 0.12 + Math.random() * 0.25;
         data[off + 4] = (Math.random() - 0.5) * 0.08;
         data[off + 5] = -0.05 - Math.random() * 0.15;
         data[off + 6] = (Math.random() - 0.5) * 0.3;
@@ -70,7 +70,7 @@ export function OceanParticles() {
         data[off + 1] = y;
 
         const litFactor = Math.max(0, 1 - x * invW);
-        const alpha = data[off + 3] * (0.3 + litFactor * 0.7);
+        const alpha = data[off + 3] * (0.5 + litFactor * 0.5);
 
         ctx.globalAlpha = alpha;
         ctx.beginPath();
