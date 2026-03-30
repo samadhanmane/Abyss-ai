@@ -80,6 +80,7 @@ export function OceanParticles() {
     };
 
     ctx.fillStyle = '#FFFFFF';
+    ctx.globalCompositeOperation = 'lighter';  // additive blend — can only brighten, never darken
     resize();
     window.addEventListener('resize', resize);
     animFrameRef.current = requestAnimationFrame(draw);
@@ -93,7 +94,7 @@ export function OceanParticles() {
   return (
     <canvas
       ref={canvasRef}
-      style={{ position: 'absolute', inset: 0, zIndex: 4, pointerEvents: 'none' }}
+      style={{ position: 'absolute', inset: 0, zIndex: 4, pointerEvents: 'none', mixBlendMode: 'screen' }}
     />
   );
 }
