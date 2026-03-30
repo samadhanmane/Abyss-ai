@@ -41,21 +41,22 @@ export default function InlineGraph({ graphType, graphData }: Props) {
     data_coverage?: { score: number; available?: string[]; missing?: string[] };
   } | undefined;
 
-  // Build chart data from findings — use titles and confidence
-  const chartData = (sa?.findings || []).slice(0, 8).map((f, i) => ({
-    name: f.title?.slice(0, 20) || `#${i + 1}`,
-    confidence: f.confidence || 0,
-    value: parseFloat(f.metric_value?.replace(/[^0-9.]/g, '') || '0') || f.confidence || 0,
-  }));
-
-  // Also build from metrics if no findings
-  const metricsData = (sa?.metrics || []).slice(0, 6).map((m) => ({
+  // Prefer metrics (actual data like revenue, sales) over findings (analysis)
+  const metricsData = (sa?.metrics || []).slice(0, 8).map((m) => ({
     name: m.label,
-    value: parseFloat(m.value?.replace(/[^0-9.]/g, '') || '0') || 0,
-    confidence: 0,
+    value: parseFloat(m.value?.replace(/[^0-9.,]/g, '').replace(/,/g, '') || '0') || 0,
   }));
 
-  const data = chartData.length > 0 ? chartData : metricsData;
+  const findingsData = (sa?.findings || []).slice(0, 8).map((f, i) => ({
+    name: f.title?.slice(0, 22) || `#${i + 1}`,
+    value: f.metric_value
+      ? parseFloat(f.metric_value.replace(/[^0-9.,]/g, '').replace(/,/g, '') || '0') || f.confidence || 0
+      : f.confidence || 0,
+  }));
+
+  // Use metrics first (actual data), fall back to findings
+  const data = metricsData.length > 0 ? metricsData : findingsData;
+  const dataKey = 'value';
   const metrics = sa?.metrics || [];
   const confidence = sa?.confidence ?? 0;
 
@@ -94,35 +95,19 @@ export default function InlineGraph({ graphType, graphData }: Props) {
                 width={35}
               />
               <Tooltip content={<ChartTooltip />} />
-              {chartData.length > 0 && (
-                <Area
-                  type="monotone"
-                  dataKey="confidence"
-                  stroke={STROKE}
-                  strokeWidth={2}
-                  fill={FILL_GRADIENT}
-                  dot={{ r: 4, fill: '#00D4FF', stroke: '#00B4D8', strokeWidth: 1.5 }}
-                  activeDot={{ r: 6, fill: '#00D4FF', stroke: '#fff', strokeWidth: 2 }}
-                  isAnimationActive
-                  animationDuration={1000}
-                  animationEasing="ease-out"
-                  name="Confidence"
-                />
-              )}
-              {chartData.length === 0 && metricsData.length > 0 && (
-                <Area
-                  type="monotone"
-                  dataKey="value"
-                  stroke={STROKE}
-                  strokeWidth={2}
-                  fill={FILL_GRADIENT}
-                  dot={{ r: 4, fill: '#00D4FF', stroke: '#00B4D8', strokeWidth: 1.5 }}
-                  activeDot={{ r: 6, fill: '#00D4FF', stroke: '#fff', strokeWidth: 2 }}
-                  isAnimationActive
-                  animationDuration={1000}
-                  name="Value"
-                />
-              )}
+              <Area
+                type="monotone"
+                dataKey={dataKey}
+                stroke={STROKE}
+                strokeWidth={2}
+                fill={FILL_GRADIENT}
+                dot={{ r: 4, fill: '#00D4FF', stroke: '#00B4D8', strokeWidth: 1.5 }}
+                activeDot={{ r: 6, fill: '#00D4FF', stroke: '#fff', strokeWidth: 2 }}
+                isAnimationActive
+                animationDuration={1000}
+                animationEasing="ease-out"
+                name="Value"
+              />
             </AreaChart>
           </ResponsiveContainer>
         </div>

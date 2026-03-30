@@ -407,25 +407,23 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       const has = !!(sa && (
         (sa.findings?.length ?? 0) > 0 ||
         (sa.metrics?.length ?? 0) > 0 ||
-        (sa.red_flags?.length ?? 0) > 0 ||
-        (sa.confidence != null && sa.confidence > 0) ||
-        (sa.data_coverage?.score != null)
+        (sa.red_flags?.length ?? 0) > 0
       ));
 
-      // Auto-detect best graph type from the data
-      let graphType: 'bar' | 'ring' | 'gauge' | null = null;
-      if (has && sa) {
-        const q = text.toLowerCase();
-        if (q.includes('graph') || q.includes('chart') || q.includes('compare') || (sa.findings?.length ?? 0) >= 2) {
-          graphType = 'bar';
-        } else if (q.includes('confidence') || q.includes('accuracy') || q.includes('coverage')) {
+      // Only show graph when user explicitly asks for visual data
+      const q = text.toLowerCase();
+      const wantsGraph = q.includes('graph') || q.includes('chart') || q.includes('plot')
+        || q.includes('visuali') || q.includes('compare') || q.includes('trend')
+        || q.includes('show me') || q.includes('distribution');
+
+      let graphType: 'bar' | 'line' | 'ring' | 'gauge' | null = null;
+      if (wantsGraph && has && sa) {
+        if (q.includes('confidence') || q.includes('accuracy') || q.includes('coverage')) {
           graphType = 'ring';
         } else if (q.includes('risk') || q.includes('score') || q.includes('gauge')) {
           graphType = 'gauge';
-        } else if ((sa.findings?.length ?? 0) > 0) {
-          graphType = 'bar';
         } else {
-          graphType = 'ring';
+          graphType = 'bar'; // area/line chart
         }
       }
 

@@ -25,7 +25,7 @@ export default function DashboardPage() {
   const { isOpen, docId, filename, targetPage, highlightText, close } = useDocViewer();
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Initial load
+  // Initial load — always run when project changes
   useEffect(() => {
     if (!currentProject) {
       navigate('/projects');
@@ -36,9 +36,8 @@ export default function DashboardPage() {
     if (pendingFiles.length > 0) {
       uploadAndProcess();
     }
-    if (!result && !isLoading) {
-      runAnalysis();
-    }
+    // Always reload on project switch
+    runAnalysis();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentProject?.id]);
 
