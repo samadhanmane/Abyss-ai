@@ -10,7 +10,7 @@ export function OceanParticles() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const COUNT = 350;
+    const COUNT = 600;
     let xs: Float32Array, ys: Float32Array, sizes: Float32Array;
     let opacities: Float32Array, speedXs: Float32Array, speedYs: Float32Array;
     let drifts: Float32Array, driftSpeeds: Float32Array, phases: Float32Array;
@@ -37,7 +37,7 @@ export function OceanParticles() {
 
         // KEY FIX: bigger particles get HIGHER opacity so they never look dark
         // Small particles: 0.3–0.7, Big particles: 0.6–0.9
-        opacities[i] = isBig ? 0.6 + Math.random() * 0.3 : 0.3 + Math.random() * 0.4;
+        opacities[i] = isBig ? 0.35 + Math.random() * 0.25 : 0.12 + Math.random() * 0.25;
 
         speedXs[i] = (Math.random() - 0.5) * 0.08;
         speedYs[i] = -0.05 - Math.random() * 0.15;
