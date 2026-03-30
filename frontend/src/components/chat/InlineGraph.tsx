@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import type { ChatMessage } from '@/types/analysis';
 
 /**
@@ -71,10 +70,7 @@ export default function InlineGraph({ graphType, graphData }: Props) {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.3 }}
+    <div
       className="glass rounded-[14px] mt-2 p-2 inline-block"
       style={{ border: '1px solid var(--glass-border)', maxWidth: '100%', overflowX: 'auto' }}
     >
@@ -92,37 +88,14 @@ export default function InlineGraph({ graphType, graphData }: Props) {
             <stop offset="100%" stopColor="#00B4D8" stopOpacity={0.02} />
           </linearGradient>
         </defs>
-        <motion.path
-          d={areaPath}
-          fill="url(#svgAreaGrad)"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.6 }}
-        />
+        <path d={areaPath} fill="url(#svgAreaGrad)" />
 
         {/* Line */}
-        <motion.path
-          d={linePath}
-          fill="none"
-          stroke="#00B4D8"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 0.8, ease: 'easeOut' }}
-        />
+        <path d={linePath} fill="none" stroke="#00B4D8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
 
         {/* Dots */}
         {points.map((p, i) => (
-          <motion.circle
-            key={i}
-            cx={p.x} cy={p.y} r={4}
-            fill="#00D4FF" stroke="#00B4D8" strokeWidth={1.5}
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ delay: 0.3 + i * 0.08 }}
-          />
+          <circle key={i} cx={p.x} cy={p.y} r={4} fill="#00D4FF" stroke="#00B4D8" strokeWidth={1.5} />
         ))}
 
         {/* X-axis labels */}
@@ -141,6 +114,6 @@ export default function InlineGraph({ graphType, graphData }: Props) {
           </text>
         ))}
       </svg>
-    </motion.div>
+    </div>
   );
 }

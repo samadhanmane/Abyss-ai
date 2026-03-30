@@ -75,7 +75,8 @@ export default function ChatMessage({ message }: Props) {
         )}
       </div>
 
-      {/* Graph disabled for debugging */}
+      {/* Inline chart — pure SVG, no framer-motion wrapper */}
+      {message.graphType && <InlineGraph graphType={message.graphType} graphData={message.graphData} />}
 
       {/* Structured answer — collapsed by default, toggle to expand */}
       {hasStructured && !sa.needs_more_data && (
