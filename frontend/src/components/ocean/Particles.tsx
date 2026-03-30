@@ -1,18 +1,8 @@
+/* Floating particles — reduced to 14, pure CSS animation, no blur */
 import { useMemo } from 'react';
-import { motion } from 'framer-motion';
 
-type Particle = {
-  x: number;
-  size: number;
-  opacity: number;
-  duration: number;
-  delay: number;
-  drift: number;
-  color: string;
-};
-
-function mulberry32(seed: number) {
-  return function rand() {
+function seeded(seed: number) {
+  return () => {
     let t = (seed += 0x6d2b79f5);
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
@@ -21,48 +11,38 @@ function mulberry32(seed: number) {
 }
 
 export default function Particles() {
-  const particles = useMemo<Particle[]>(() => {
-    const rand = mulberry32(1337);
-    const colors = ['rgba(0,212,255,0.65)', 'rgba(72,202,228,0.45)', 'rgba(0,180,216,0.55)'];
-
-    return Array.from({ length: 28 }).map((_, i) => ({
+  const particles = useMemo(() => {
+    const rand = seeded(1337);
+    return Array.from({ length: 14 }, () => ({
       x: rand() * 100,
-      size: 2 + rand() * 3,
-      opacity: 0.3 + rand() * 0.4,
-      duration: 10 + rand() * 12,
-      delay: rand() * 18,
-      drift: -25 + rand() * 50,
-      color: colors[i % 3],
+      size: 2 + rand() * 2.5,
+      opacity: 0.3 + rand() * 0.35,
+      duration: 12 + rand() * 14,
+      delay: rand() * 16,
+      drift: -20 + rand() * 40,
     }));
   }, []);
 
   return (
-    <div className="absolute inset-0 z-[4]">
+    <div className="absolute inset-0 z-[4]" style={{ contain: 'paint' }}>
       {particles.map((p, i) => (
-        <motion.div
-          // eslint-disable-next-line react/no-array-index-key
+        <div
           key={i}
+          className="css-particle"
           style={{
             position: 'absolute',
             left: `${p.x}%`,
             width: `${p.size}px`,
             height: `${p.size}px`,
             borderRadius: 999,
-            background: p.color,
+            background: 'rgba(0,212,255,0.55)',
             opacity: p.opacity,
-            filter: 'blur(0.9px)',
-          }}
-          animate={{ y: ['105vh', '-8vh'], x: [0, p.drift] }}
-          transition={{
-            duration: p.duration,
-            delay: p.delay,
-            repeat: Infinity,
-            ease: 'linear',
-            times: [0, 1],
+            animationDuration: `${p.duration}s`,
+            animationDelay: `${p.delay}s`,
+            ['--drift' as string]: `${p.drift}px`,
           }}
         />
       ))}
     </div>
   );
 }
-
