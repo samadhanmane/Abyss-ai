@@ -80,8 +80,8 @@ export default function ChatMessage({ message }: Props) {
         )}
       </div>
 
-      {/* Inline chart — only when user explicitly asked for one */}
-      {message.graphType && <InlineGraph graphType={message.graphType} graphData={message.graphData} />}
+      {/* Inline chart — disabled: was causing blank screen overflow */}
+      {/* {message.graphType && <InlineGraph graphType={message.graphType} graphData={message.graphData} />} */}
 
       {/* Structured answer — collapsed by default, toggle to expand */}
       {hasStructured && !sa.needs_more_data && (
