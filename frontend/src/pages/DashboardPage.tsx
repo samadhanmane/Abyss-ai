@@ -8,6 +8,7 @@ import ReportSection from '@/components/report/ReportSection';
 import ChatSection from '@/components/chat/ChatSection';
 import PipelineTracker from '@/components/report/PipelineTracker';
 import DocumentViewer from '@/components/doc/DocumentViewer';
+import UploadProgress from '@/components/upload/UploadProgress';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -82,6 +83,8 @@ export default function DashboardPage() {
             </div>
           </main>
         </div>
+
+      <UploadProgress />
 
       {/* Global document viewer triggered by citations */}
       {isOpen && (
