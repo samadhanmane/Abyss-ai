@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import type { ChatMessage as ChatMessageType } from '@/types/analysis';
 import type { StructuredAnswer as SA } from '@/api/client';
 import StructuredAnswerView from './StructuredAnswer';
+import InlineGraph from './InlineGraph';
 
 interface Props {
   message: ChatMessageType;
@@ -53,6 +54,9 @@ export default function ChatMessage({ message }: Props) {
           </div>
         )}
       </div>
+
+      {/* Chart — only when user asked for graph/chart/plot */}
+      {message.graphType && <InlineGraph graphType={message.graphType} graphData={message.graphData} />}
 
       {/* Toggle buttons */}
       {hasFindings && !sa.needs_more_data && (

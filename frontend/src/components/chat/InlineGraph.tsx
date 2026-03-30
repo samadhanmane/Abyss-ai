@@ -1,15 +1,8 @@
+import { useRef, useEffect } from 'react';
+import { Chart, registerables } from 'chart.js';
 import type { ChatMessage } from '@/types/analysis';
 
-/**
- * Pure SVG chart — no Recharts, no ResponsiveContainer.
- * Fixed dimensions, zero layout side effects.
- */
-
-const W = 480;
-const H = 160;
-const PAD = { top: 16, right: 16, bottom: 32, left: 50 };
-const PLOT_W = W - PAD.left - PAD.right;
-const PLOT_H = H - PAD.top - PAD.bottom;
+Chart.register(...registerables);
 
 interface Props {
   graphType: ChatMessage['graphType'];
@@ -17,103 +10,122 @@ interface Props {
 }
 
 export default function InlineGraph({ graphType, graphData }: Props) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const chartRef = useRef<Chart | null>(null);
+
   const sa = graphData as {
     findings?: Array<{ title: string; confidence: number; metric_value?: string }>;
     metrics?: Array<{ label: string; value: string }>;
     confidence?: number;
   } | undefined;
 
-  if (!sa) return null;
-
-  // Build data points — prefer metrics (real data), fallback to findings
-  const metricsData = (sa.metrics || []).slice(0, 8).map((m) => ({
+  // Build data
+  const metricsData = (sa?.metrics || []).slice(0, 8).map((m) => ({
     label: m.label,
     value: parseFloat(m.value?.replace(/[^0-9.,]/g, '').replace(/,/g, '') || '0') || 0,
   }));
 
-  const findingsData = (sa.findings || []).slice(0, 8).map((f) => ({
-    label: f.title?.slice(0, 16) || '?',
+  const findingsData = (sa?.findings || []).slice(0, 8).map((f) => ({
+    label: f.title?.slice(0, 20) || '?',
     value: f.metric_value
       ? parseFloat(f.metric_value.replace(/[^0-9.,]/g, '').replace(/,/g, '') || '0') || f.confidence || 0
       : f.confidence || 0,
   }));
 
   const data = metricsData.length > 0 ? metricsData : findingsData;
-  if (data.length === 0) return null;
 
-  // Scale
-  const maxVal = Math.max(...data.map(d => d.value), 1);
-  const xStep = data.length > 1 ? PLOT_W / (data.length - 1) : PLOT_W;
+  useEffect(() => {
+    if (!canvasRef.current || data.length === 0) return;
 
-  const points = data.map((d, i) => ({
-    x: PAD.left + (data.length > 1 ? i * xStep : PLOT_W / 2),
-    y: PAD.top + PLOT_H - (d.value / maxVal) * PLOT_H,
-    ...d,
-  }));
+    // Destroy previous chart
+    if (chartRef.current) {
+      chartRef.current.destroy();
+      chartRef.current = null;
+    }
 
-  // SVG path for area
-  const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
-  const areaPath = `${linePath} L${points[points.length - 1].x},${PAD.top + PLOT_H} L${points[0].x},${PAD.top + PLOT_H} Z`;
+    const ctx = canvasRef.current.getContext('2d');
+    if (!ctx) return;
 
-  // Y-axis labels
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map(f => ({
-    val: Math.round(maxVal * f),
-    y: PAD.top + PLOT_H - f * PLOT_H,
-  }));
+    // Gradient fill
+    const gradient = ctx.createLinearGradient(0, 0, 0, 180);
+    gradient.addColorStop(0, 'rgba(0, 180, 216, 0.3)');
+    gradient.addColorStop(1, 'rgba(0, 180, 216, 0.02)');
 
-  // Format large numbers
-  const fmt = (n: number) => {
-    if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
-    if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-    if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
-    return String(n);
-  };
+    chartRef.current = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: data.map(d => d.label),
+        datasets: [{
+          data: data.map(d => d.value),
+          borderColor: '#00B4D8',
+          backgroundColor: gradient,
+          borderWidth: 2,
+          pointBackgroundColor: '#00D4FF',
+          pointBorderColor: '#00B4D8',
+          pointBorderWidth: 1.5,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          fill: true,
+          tension: 0.35,
+        }],
+      },
+      options: {
+        responsive: false,
+        maintainAspectRatio: false,
+        animation: { duration: 800, easing: 'easeOutQuart' },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(2,11,16,0.9)',
+            borderColor: 'rgba(0,180,216,0.25)',
+            borderWidth: 1,
+            titleFont: { family: 'DM Sans', size: 11 },
+            bodyFont: { family: 'JetBrains Mono, monospace', size: 11 },
+            padding: 10,
+            cornerRadius: 8,
+          },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#1B6CA8', font: { family: 'DM Sans', size: 9 }, maxRotation: 25 },
+            grid: { display: false },
+            border: { display: false },
+          },
+          y: {
+            ticks: {
+              color: '#1B6CA8',
+              font: { family: 'JetBrains Mono, monospace', size: 9 },
+              callback: (v: string | number) => {
+                const n = typeof v === 'string' ? parseFloat(v) : v;
+                if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
+                if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+                if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+                return String(n);
+              },
+            },
+            grid: { color: 'rgba(0,180,216,0.06)', drawTicks: false },
+            border: { display: false },
+          },
+        },
+      },
+    });
+
+    return () => {
+      if (chartRef.current) {
+        chartRef.current.destroy();
+        chartRef.current = null;
+      }
+    };
+  }, [data]);
+
+  if (!sa || data.length === 0) return null;
 
   return (
     <div
-      className="glass rounded-[14px] mt-2 p-2 inline-block"
-      style={{ border: '1px solid var(--glass-border)', maxWidth: '100%', overflowX: 'auto' }}
+      className="glass rounded-[14px] mt-2 p-3 inline-block"
+      style={{ border: '1px solid var(--glass-border)' }}
     >
-      <svg width={W} height={H} style={{ display: 'block' }}>
-        {/* Grid lines */}
-        {yTicks.map((t, i) => (
-          <line key={i} x1={PAD.left} y1={t.y} x2={W - PAD.right} y2={t.y}
-            stroke="rgba(0,180,216,0.08)" strokeDasharray="3 3" />
-        ))}
-
-        {/* Area fill */}
-        <defs>
-          <linearGradient id="svgAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#00B4D8" stopOpacity={0.3} />
-            <stop offset="100%" stopColor="#00B4D8" stopOpacity={0.02} />
-          </linearGradient>
-        </defs>
-        <path d={areaPath} fill="url(#svgAreaGrad)" />
-
-        {/* Line */}
-        <path d={linePath} fill="none" stroke="#00B4D8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-
-        {/* Dots */}
-        {points.map((p, i) => (
-          <circle key={i} cx={p.x} cy={p.y} r={4} fill="#00D4FF" stroke="#00B4D8" strokeWidth={1.5} />
-        ))}
-
-        {/* X-axis labels */}
-        {points.map((p, i) => (
-          <text key={i} x={p.x} y={H - 6} textAnchor="middle"
-            style={{ fontSize: 9, fill: '#1B6CA8', fontFamily: 'DM Sans' }}>
-            {p.label.length > 14 ? p.label.slice(0, 12) + '..' : p.label}
-          </text>
-        ))}
-
-        {/* Y-axis labels */}
-        {yTicks.map((t, i) => (
-          <text key={i} x={PAD.left - 6} y={t.y + 3} textAnchor="end"
-            style={{ fontSize: 9, fill: '#1B6CA8', fontFamily: 'JetBrains Mono, monospace' }}>
-            {fmt(t.val)}
-          </text>
-        ))}
-      </svg>
+      <canvas ref={canvasRef} width={480} height={180} />
     </div>
   );
 }
