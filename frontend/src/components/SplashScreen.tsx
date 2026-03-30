@@ -40,8 +40,7 @@ export default function SplashScreen({ onComplete }: Props) {
           style={{
             color: 'var(--text-bright)',
             fontWeight: 300,
-            letterSpacing: phase === 'hold' ? '0.18em' : '0.3em',
-            transition: 'letter-spacing 0.8s ease',
+            letterSpacing: '0.2em',
           }}
         >
           ABYSS
