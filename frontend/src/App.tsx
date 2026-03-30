@@ -35,10 +35,9 @@ function AppInner() {
     if (saved === 'light') document.documentElement.setAttribute('data-theme', 'light');
   }, []);
 
-  if (showSplash) return <SplashScreen onComplete={handleSplashDone} />;
-
   return (
     <>
+      {showSplash && <SplashScreen onComplete={handleSplashDone} />}
       <OceanBackground />
       <BrowserRouter>
         <Routes>
