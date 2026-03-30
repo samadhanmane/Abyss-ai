@@ -32,12 +32,15 @@ export function OceanParticles() {
         xs[i] = Math.random() * W;
         ys[i] = Math.random() * H;
 
-        const isBig = Math.random() < 0.08;
-        sizes[i] = isBig ? 1.8 + Math.random() * 1.0 : 0.5 + Math.random() * 0.8;
+        // More size variety: tiny dust, small, medium, large
+        const r = Math.random();
+        if (r < 0.4) sizes[i] = 0.3 + Math.random() * 0.5;       // tiny dust
+        else if (r < 0.75) sizes[i] = 0.8 + Math.random() * 0.8; // small
+        else if (r < 0.92) sizes[i] = 1.6 + Math.random() * 1.0; // medium
+        else sizes[i] = 2.6 + Math.random() * 1.2;               // large
 
-        // KEY FIX: bigger particles get HIGHER opacity so they never look dark
-        // Small particles: 0.3–0.7, Big particles: 0.6–0.9
-        opacities[i] = isBig ? 0.35 + Math.random() * 0.25 : 0.12 + Math.random() * 0.25;
+        // Lower overall opacity, bigger = slightly brighter
+        opacities[i] = 0.06 + sizes[i] * 0.06 + Math.random() * 0.08;
 
         speedXs[i] = (Math.random() - 0.5) * 0.08;
         speedYs[i] = -0.05 - Math.random() * 0.15;
