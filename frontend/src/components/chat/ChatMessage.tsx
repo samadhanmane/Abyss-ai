@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import type { ChatMessage as ChatMessageType } from '@/types/analysis';
 import type { StructuredAnswer as SA } from '@/api/client';
 import StructuredAnswerView from './StructuredAnswer';
-import InlineGraph from './InlineGraph';
 
 interface Props {
   message: ChatMessageType;
@@ -55,8 +54,41 @@ export default function ChatMessage({ message }: Props) {
         )}
       </div>
 
-      {/* Chart — only when user asked for graph/chart/plot */}
-      {message.graphType && <InlineGraph graphType={message.graphType} graphData={message.graphData} />}
+      {/* Quick stat pills from metrics */}
+      {sa?.metrics && sa.metrics.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2 max-w-[74%]">
+          {sa.metrics.slice(0, 4).map((m, i) => (
+            <span key={i} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px]"
+              style={{ background: 'rgba(0,180,216,0.10)', border: '1px solid rgba(0,180,216,0.18)' }}>
+              <span style={{ color: 'var(--text-bright)', fontFamily: 'JetBrains Mono, monospace', fontWeight: 600, fontSize: 12 }}>{m.value}</span>
+              <span style={{ color: 'var(--text-abyss)', fontWeight: 400 }}>{m.label}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Red flag pills */}
+      {sa?.red_flags && sa.red_flags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2 max-w-[74%]">
+          {sa.red_flags.slice(0, 3).map((rf, i) => (
+            <span key={i} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium"
+              style={{ background: 'rgba(255,80,80,0.10)', border: '1px solid rgba(255,80,80,0.20)', color: '#ff6b6b' }}>
+              &#9873; {rf.title}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Confidence + coverage mini bar */}
+      {sa?.confidence != null && sa.confidence > 0 && (
+        <div className="flex items-center gap-3 mb-2 max-w-[74%]">
+          <span className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Confidence</span>
+          <div className="flex-1 h-[3px] rounded-full" style={{ background: 'rgba(0,180,216,0.12)', maxWidth: 120 }}>
+            <div className="h-full rounded-full" style={{ width: `${sa.confidence}%`, background: sa.confidence > 70 ? 'var(--glow)' : '#ff6b6b' }} />
+          </div>
+          <span className="text-[10px] font-mono" style={{ color: 'var(--text-mid)' }}>{sa.confidence}%</span>
+        </div>
+      )}
 
       {/* Toggle buttons */}
       {hasFindings && !sa.needs_more_data && (
