@@ -27,7 +27,7 @@ export function OceanParticles() {
         data[off] = x;
         data[off + 1] = y;
         data[off + 2] = Math.random() < 0.08 ? 2.5 + Math.random() * 1.5 : 0.6 + Math.random() * 1.2;
-        data[off + 3] = isLit ? 0.25 + Math.random() * 0.55 : 0.12 + Math.random() * 0.25;
+        data[off + 3] = isLit ? 0.35 + Math.random() * 0.5 : 0.15 + Math.random() * 0.2;
         data[off + 4] = (Math.random() - 0.5) * 0.08;
         data[off + 5] = -0.05 - Math.random() * 0.15;
         data[off + 6] = (Math.random() - 0.5) * 0.3;
@@ -82,7 +82,7 @@ export function OceanParticles() {
       animFrameRef.current = requestAnimationFrame(draw);
     };
 
-    ctx.fillStyle = 'rgba(200,240,248,1)';
+    ctx.fillStyle = '#FFFFFF';
     resize();
     window.addEventListener('resize', resize);
     animFrameRef.current = requestAnimationFrame(draw);
@@ -100,7 +100,7 @@ export function OceanParticles() {
       const size = 1.5 + Math.random() * 2.5;
       const dur = 16 + Math.random() * 18;
       const delay = Math.random() * 16;
-      const opacity = Math.random() < 0.65 ? 0.35 + Math.random() * 0.4 : 0.06 + Math.random() * 0.12;
+      const opacity = Math.random() < 0.65 ? 0.4 + Math.random() * 0.45 : 0.2 + Math.random() * 0.2;
       return { x, size, dur, delay, opacity, id: i };
     });
   }, []);

@@ -35,7 +35,7 @@ export default function Particles() {
             width: `${p.size}px`,
             height: `${p.size}px`,
             borderRadius: 999,
-            background: 'rgba(0,212,255,0.55)',
+            background: '#FFFFFF',
             opacity: p.opacity,
             animationDuration: `${p.duration}s`,
             animationDelay: `${p.delay}s`,
