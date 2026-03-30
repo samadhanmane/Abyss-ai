@@ -3,6 +3,7 @@ import { useAuthStore } from '@/store/analysisStore';
 import { motion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
+import AbyssLogo from '@/components/ui/AbyssLogo';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -42,13 +43,7 @@ export default function SignInPage() {
 
       {/* Top bar */}
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
-        <Link
-          to="/"
-          className="glow-text"
-          style={{ fontFamily: 'Sora', fontWeight: 300, fontSize: 18, color: 'var(--text-bright)', letterSpacing: '0.08em' }}
-        >
-          ABYSS
-        </Link>
+        <Link to="/"><AbyssLogo size="sm" /></Link>
         <Link
           to="/signup"
           className="glass pressable rounded-full px-5 py-2 text-[13px] font-medium text-doc-text-secondary

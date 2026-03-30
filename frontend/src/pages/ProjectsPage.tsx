@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { PlusIcon, PencilIcon, TrashIcon, CheckIcon, XMarkIcon } from '@heroicons/react/20/solid';
 import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
+import AbyssLogo from '@/components/ui/AbyssLogo';
 import { apiUpdateProject, apiDeleteProject, type Project } from '@/api/client';
 
 export default function ProjectsPage() {
@@ -60,9 +61,7 @@ export default function ProjectsPage() {
   return (
     <div className="min-h-screen flex flex-col relative">
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
-        <span className="font-display font-semibold text-xl" style={{ color: '#E8ECF0', letterSpacing: '0.12em' }}>
-          ABYSS
-        </span>
+        <AbyssLogo size="sm" />
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate('/role')}

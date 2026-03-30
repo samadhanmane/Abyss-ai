@@ -6,6 +6,7 @@ import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
 import type { UploadedFile } from '@/types/analysis';
 import DocumentViewer from '@/components/doc/DocumentViewer';
 import DepthMeter from '@/components/ui/DepthMeter';
+import AbyssLogo from '@/components/ui/AbyssLogo';
 
 const dotOpacity: Record<UploadedFile['type'], string> = {
   pdf: 'rgba(0,212,255,1.0)',
@@ -53,13 +54,9 @@ export default function Sidebar() {
 
   const sidebarContent = (
     <div className="flex flex-col h-full p-4 pt-6">
-      <h1
-        className="font-display font-semibold text-lg px-2 cursor-pointer hidden lg:block"
-        onClick={() => navigate('/projects')}
-        style={{ color: 'var(--text-bright)', letterSpacing: '0.12em' }}
-      >
-        ABYSS
-      </h1>
+      <div className="px-2 cursor-pointer hidden lg:block" onClick={() => navigate('/projects')}>
+        <AbyssLogo size="sm" />
+      </div>
 
       {currentProject && (
         <p className="text-[11px] text-doc-text-secondary px-2 mt-1 truncate hidden lg:block">{currentProject.name}</p>

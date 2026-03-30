@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/analysisStore';
+import AbyssLogo from '@/components/ui/AbyssLogo';
 
 const ROLES = [
   { value: 'vc_analyst', label: 'VC Analyst', icon: '📊', desc: 'Valuation, market size, unit economics, founder risk' },
@@ -30,9 +31,7 @@ export default function RoleSelectPage() {
   return (
     <div className="min-h-screen flex flex-col relative">
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
-        <span className="font-display font-semibold text-xl" style={{ color: '#E8ECF0', letterSpacing: '0.12em' }}>
-          ABYSS
-        </span>
+        <AbyssLogo size="sm" />
         <span className="text-sm text-doc-text-secondary">
           {user?.name}
         </span>

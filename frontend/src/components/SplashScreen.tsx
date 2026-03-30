@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import AbyssLogo from '@/components/ui/AbyssLogo';
 
 interface Props {
   onComplete: () => void;
@@ -35,18 +36,9 @@ export default function SplashScreen({ onComplete }: Props) {
         flexDirection: 'column',
         alignItems: 'center',
       }}>
-        <h1
-          className="font-display text-[48px] md:text-[64px] uppercase"
-          style={{
-            color: 'var(--text-bright)',
-            fontWeight: 300,
-            letterSpacing: '0.2em',
-          }}
-        >
-          ABYSS
-        </h1>
+        <AbyssLogo size="xl" />
 
-        <div className="h-[1px] mt-3 mx-auto overflow-hidden" style={{ maxWidth: 180 }}>
+        <div className="h-[1px] mt-4 mx-auto overflow-hidden" style={{ maxWidth: 200 }}>
           <div className="h-full w-full" style={{
             background: 'linear-gradient(90deg, transparent, rgba(0,212,255,0.55), transparent)',
             transform: phase === 'enter' ? 'scaleX(0)' : 'scaleX(1)',

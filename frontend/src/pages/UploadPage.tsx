@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import UploadZone from '@/components/upload/UploadZone';
 import FileCard from '@/components/upload/FileCard';
+import AbyssLogo from '@/components/ui/AbyssLogo';
 import LinkInput from '@/components/upload/LinkInput';
 import FAB from '@/components/ui/FAB';
 import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
@@ -32,18 +33,7 @@ export default function UploadPage() {
           className="flex items-center justify-between"
           style={{ height: 60, padding: '0 36px', background: 'transparent' }}
         >
-          <h1
-            className="glow-text"
-            style={{
-              fontFamily: 'Sora',
-              fontWeight: 300,
-              fontSize: 22,
-              color: 'var(--text-bright)',
-              letterSpacing: '0.08em',
-            }}
-          >
-            ABYSS
-          </h1>
+          <AbyssLogo size="md" />
 
           <div className="flex items-center gap-3">
             <DepthMeter />
