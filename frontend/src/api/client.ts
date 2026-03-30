@@ -108,16 +108,44 @@ export interface DocInfo {
   created_at: string;
 }
 
-export async function apiUploadDocument(projectId: string, file: File): Promise<{
-  id: string;
-  filename: string;
-  status: string;
-  size: number;
-}> {
+export async function apiUploadDocument(
+  projectId: string,
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<{ id: string; filename: string; status: string; size: number }> {
   const fd = new FormData();
   fd.append('project_id', projectId);
   fd.append('file', file);
-  return request('/documents/upload', { method: 'POST', body: fd });
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${BASE}/documents/upload`);
+
+    const token = getToken();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText));
+      } else {
+        try {
+          const err = JSON.parse(xhr.responseText);
+          reject(new Error(err.detail || `Upload failed: ${xhr.status}`));
+        } catch {
+          reject(new Error(`Upload failed: ${xhr.status}`));
+        }
+      }
+    };
+
+    xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.send(fd);
+  });
 }
 
 export async function apiProcessDocument(docId: string): Promise<{

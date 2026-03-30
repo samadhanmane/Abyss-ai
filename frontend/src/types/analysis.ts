@@ -60,4 +60,5 @@ export interface UploadedFile {
   size: number;
   type: 'pdf' | 'docx' | 'xlsx' | 'csv' | 'txt' | 'image' | 'other';
   status: 'uploading' | 'ready' | 'done' | 'error';
+  progress?: number; // 0-100 upload percent
 }

@@ -200,12 +200,14 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       const uploads = filesToUpload.map(async (f) => {
         const real = get().realFiles.get(f.id);
         if (!real) return;
-        set(s => ({ files: s.files.map(x => x.id === f.id ? { ...x, status: 'uploading' as const } : x) }));
+        set(s => ({ files: s.files.map(x => x.id === f.id ? { ...x, status: 'uploading' as const, progress: 0 } : x) }));
         try {
-          const r = await apiUploadDocument(proj.id, real);
+          const r = await apiUploadDocument(proj.id, real, (percent) => {
+            set(s => ({ files: s.files.map(x => x.id === f.id ? { ...x, progress: percent } : x) }));
+          });
           // Trigger processing — returns immediately, backend processes in background
           apiProcessDocument(r.id).catch(() => {});
-          set(s => ({ files: s.files.map(x => x.id === f.id ? { ...x, status: 'done' as const } : x) }));
+          set(s => ({ files: s.files.map(x => x.id === f.id ? { ...x, status: 'done' as const, progress: 100 } : x) }));
         } catch {
           set(s => ({ files: s.files.map(x => x.id === f.id ? { ...x, status: 'error' as const } : x) }));
         }
