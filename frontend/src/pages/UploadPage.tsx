@@ -6,6 +6,7 @@ import FileCard from '@/components/upload/FileCard';
 import LinkInput from '@/components/upload/LinkInput';
 import FAB from '@/components/ui/FAB';
 import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
+import DepthMeter from '@/components/ui/DepthMeter';
 
 const FORMAT_PILLS = ['PDF', 'DOCX', 'XLSX', 'CSV', 'TXT', 'Images'];
 
@@ -24,77 +25,162 @@ export default function UploadPage() {
   if (!currentProject) return null;
 
   return (
-    <div className="min-h-screen flex flex-col relative">
-      {/* Floating orbs */}
-      <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute rounded-full float-anim" style={{ width: 380, height: 380, top: -100, left: -100, background: 'radial-gradient(circle, rgba(164,22,26,0.08), transparent 70%)', filter: 'blur(48px)', animationDuration: '3.2s' }} />
-        <div className="absolute rounded-full float-anim-slow" style={{ width: 320, height: 320, bottom: -80, right: -80, background: 'radial-gradient(circle, rgba(164,22,26,0.04), transparent 70%)', filter: 'blur(40px)', animationDelay: '1.2s' }} />
-        <div className="absolute rounded-full float-anim-xslow" style={{ width: 220, height: 220, top: '38%', left: '58%', background: 'radial-gradient(circle, rgba(164,22,26,0.05), transparent 70%)', filter: 'blur(32px)', animationDelay: '2.5s' }} />
-      </div>
-
-      {/* Top bar */}
-      <header className="relative z-10 flex items-center justify-between px-8 h-14">
-        <h1 className="font-display font-semibold text-xl" style={{ color: '#E8ECF0', letterSpacing: '0.12em' }}>
-          ABYSS
-        </h1>
-        <div className="flex items-center gap-3">
-          <Link to="/projects" className="glass pressable rounded-full px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary">
-            ← Projects
-          </Link>
-          <span className="text-[11px] text-doc-text-muted">
-            {currentProject.name}
-          </span>
-          <Link to="/role" className="glass pressable rounded-full px-3 py-1 text-[11px] text-doc-text-muted">
-            {user?.role?.replace(/_/g, ' ')}
-          </Link>
-        </div>
-      </header>
-
-      {/* Hero */}
-      <main className="relative z-10 flex-1 flex flex-col items-center px-4 pb-24" style={{ marginTop: 88 }}>
-        <motion.h2
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="font-display font-semibold text-doc-text text-center"
-          style={{ fontSize: 'clamp(30px, 5vw, 46px)', letterSpacing: '-0.025em', lineHeight: 1.15 }}
+    <>
+      <div style={{ position: 'relative', zIndex: 1, minHeight: '100vh' }} className="flex flex-col">
+        {/* Top bar */}
+        <header
+          className="flex items-center justify-between"
+          style={{ height: 60, padding: '0 36px', background: 'transparent' }}
         >
-          Upload documents to analyse
-        </motion.h2>
-        <motion.p
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mt-[14px] text-doc-text-secondary text-[17px] text-center"
-        >
-          Drop your files. Ask questions. Get structured insights.
-        </motion.p>
+          <h1
+            className="glow-text"
+            style={{
+              fontFamily: 'Sora',
+              fontWeight: 300,
+              fontSize: 22,
+              color: 'var(--text-bright)',
+              letterSpacing: '0.08em',
+            }}
+          >
+            ABYSS
+          </h1>
 
-        <div className="mt-9 w-full">
-          <UploadZone />
-        </div>
+          <div className="flex items-center gap-3">
+            <DepthMeter />
+            <Link
+              to="/projects"
+              className="glass pressable"
+              style={{
+                borderRadius: 999,
+                padding: '8px 22px',
+                fontFamily: 'DM Sans',
+                fontSize: 13,
+                fontWeight: 400,
+                color: 'var(--text-mid)',
+              }}
+            >
+              Projects
+            </Link>
+            <Link
+              to="/role"
+              className="glass pressable"
+              style={{
+                borderRadius: 999,
+                padding: '8px 16px',
+                fontFamily: 'DM Sans',
+                fontSize: 12,
+                fontWeight: 400,
+                color: 'var(--text-mid)',
+              }}
+              title="Role"
+            >
+              {user?.role?.replace(/_/g, ' ')}
+            </Link>
+            <button
+              type="button"
+              onClick={logout}
+              className="glass pressable"
+              style={{
+                borderRadius: 999,
+                padding: '8px 18px',
+                fontFamily: 'DM Sans',
+                fontSize: 12,
+                fontWeight: 400,
+                color: 'var(--text-mid)',
+              }}
+              title="Sign out"
+            >
+              Sign Out
+            </button>
+          </div>
+        </header>
 
-        {files.length > 0 && (
-          <div className="flex flex-wrap gap-2 mt-4 max-w-[620px] w-full justify-center">
-            {files.map((f) => (
-              <FileCard key={f.id} file={f} onRemove={removeFile} />
+        {/* Hero */}
+        <main className="flex-1 flex flex-col items-center px-4 pb-24" style={{ marginTop: 96, textAlign: 'center' }}>
+          <div className="glass" style={{
+            display: 'inline-flex',
+            borderRadius: 999,
+            padding: '4px 18px',
+            fontFamily: 'DM Sans',
+            fontSize: 10,
+            fontWeight: 400,
+            letterSpacing: '0.16em',
+            textTransform: 'uppercase',
+            color: 'var(--glow)',
+            border: '1px solid rgba(0,180,216,0.30)',
+            marginBottom: 20,
+          }}>
+            DEEP DOCUMENT INTELLIGENCE
+          </div>
+
+          <motion.h2
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            className="glow-text"
+            style={{
+              fontFamily: 'Sora',
+              fontWeight: 300,
+              fontSize: 'clamp(32px,5vw,52px)',
+              color: 'var(--text-bright)',
+              letterSpacing: '-0.025em',
+              lineHeight: 1.12,
+            }}
+          >
+            Dive into your documents
+          </motion.h2>
+
+          <p
+            style={{
+              marginTop: 16,
+              fontFamily: 'DM Sans',
+              fontWeight: 300,
+              fontSize: 17,
+              color: 'var(--text-mid)',
+            }}
+          >
+            Upload any file. Ask anything. Surface the truth.
+          </p>
+
+          <div style={{ maxWidth: 640, margin: '44px auto 0', width: '100%' }}>
+            <UploadZone />
+          </div>
+
+          {files.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-[14px]" style={{ maxWidth: 640, width: '100%', justifyContent: 'center' }}>
+              {files.map((f) => (
+                <FileCard key={f.id} file={f} onRemove={removeFile} />
+              ))}
+            </div>
+          )}
+
+          <div style={{ maxWidth: 640, margin: '12px auto 0', width: '100%' }}>
+            <LinkInput />
+          </div>
+
+          <div className="flex gap-2 justify-center flex-wrap mt-6">
+            {FORMAT_PILLS.map((p) => (
+              <span
+                key={p}
+                className="glass"
+                style={{
+                  borderRadius: 999,
+                  padding: '3px 13px',
+                  fontFamily: 'DM Sans',
+                  fontWeight: 300,
+                  fontSize: 11,
+                  color: 'var(--text-abyss)',
+                  letterSpacing: '0.05em',
+                }}
+              >
+                {p}
+              </span>
             ))}
           </div>
-        )}
+        </main>
 
-        <div className="mt-3 w-full">
-          <LinkInput />
-        </div>
-
-        <div className="flex gap-2 justify-center flex-wrap mt-[22px]">
-          {FORMAT_PILLS.map((p) => (
-            <span key={p} className="glass rounded-full px-[14px] py-1 text-xs text-doc-text-muted">
-              {p}
-            </span>
-          ))}
-        </div>
-      </main>
-
-      <FAB />
-    </div>
+        <FAB />
+      </div>
+    </>
   );
 }

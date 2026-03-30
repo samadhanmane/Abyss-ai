@@ -5,22 +5,23 @@ import { useNavigate } from 'react-router-dom';
 import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
 import type { UploadedFile } from '@/types/analysis';
 import DocumentViewer from '@/components/doc/DocumentViewer';
+import DepthMeter from '@/components/ui/DepthMeter';
 
 const dotOpacity: Record<UploadedFile['type'], string> = {
-  pdf: 'rgba(128,14,19,1.0)',
-  xlsx: 'rgba(128,14,19,0.85)',
-  csv: 'rgba(193,70,74,1.0)',
-  docx: 'rgba(128,14,19,0.70)',
-  txt: 'rgba(193,70,74,0.80)',
-  image: 'rgba(164,22,26,0.80)',
-  other: 'rgba(193,70,74,0.60)',
+  pdf: 'rgba(0,212,255,1.0)',
+  xlsx: 'rgba(72,202,228,0.85)',
+  csv: 'rgba(72,202,228,1.0)',
+  docx: 'rgba(0,212,255,0.70)',
+  txt: 'rgba(0,212,255,0.80)',
+  image: 'rgba(0,180,216,0.80)',
+  other: 'rgba(0,180,216,0.60)',
 };
 
 const statusDot: Record<string, string> = {
-  uploaded: 'rgba(164,22,26,0.8)',
-  processing: 'rgba(164,22,26,1)',
-  indexed: 'rgba(128,14,19,1)',
-  failed: 'rgba(229,115,115,1)',
+  uploaded: 'rgba(0,180,216,0.8)',
+  processing: 'rgba(0,212,255,1)',
+  indexed: 'rgba(0,180,216,1)',
+  failed: 'rgba(72,202,228,1)',
 };
 
 export default function Sidebar() {
@@ -53,35 +54,39 @@ export default function Sidebar() {
   const sidebarContent = (
     <div className="flex flex-col h-full p-4 pt-6">
       <h1
-        className="font-display font-semibold text-lg px-2 cursor-pointer"
+        className="font-display font-semibold text-lg px-2 cursor-pointer hidden lg:block"
         onClick={() => navigate('/projects')}
-        style={{ color: '#E8ECF0', letterSpacing: '0.12em' }}
+        style={{ color: 'var(--text-bright)', letterSpacing: '0.12em' }}
       >
         ABYSS
       </h1>
 
       {currentProject && (
-        <p className="text-[11px] text-doc-text-secondary px-2 mt-1 truncate">{currentProject.name}</p>
+        <p className="text-[11px] text-doc-text-secondary px-2 mt-1 truncate hidden lg:block">{currentProject.name}</p>
       )}
 
       <div className="flex items-center gap-2 mt-[10px] px-2">
         <span
           className="w-[6px] h-[6px] rounded-full dot-pulse"
           style={{
-            background: isLoading ? '#c1464a' : '#800e13',
-            boxShadow: isLoading ? '0 0 0 3px rgba(164,22,26,0.25)' : '0 0 0 3px rgba(128,14,19,0.25)',
+            background: isLoading ? 'var(--ray)' : 'var(--glow)',
+            boxShadow: isLoading ? '0 0 0 3px rgba(0,212,255,0.25)' : '0 0 0 3px rgba(0,180,216,0.25)',
           }}
         />
-        <span className="text-[11px] text-doc-text-muted">
+        <span className="text-[11px] text-doc-text-muted hidden lg:block">
           {isLoading ? 'Analysing' : 'Ready'}
         </span>
+      </div>
+
+      <div className="mt-4 hidden lg:flex">
+        <DepthMeter active={isLoading} value={75} />
       </div>
 
       {/* Role badge */}
       {user?.role && (
         <button
           onClick={() => navigate('/role')}
-          className="glass pressable rounded-full px-3 py-1 text-[10px] font-medium text-doc-text-muted mt-3 mx-2 text-left truncate"
+          className="glass pressable rounded-full px-3 py-1 text-[10px] font-medium text-doc-text-muted mt-3 mx-2 text-left truncate hidden lg:block"
         >
           Role: {user.role.replace(/_/g, ' ')}
         </button>
@@ -89,14 +94,14 @@ export default function Sidebar() {
 
       {/* Stats mini cards */}
       {stats && (
-        <div className="grid grid-cols-2 gap-[6px] mt-4 px-2">
+        <div className="grid grid-cols-2 gap-[6px] mt-4 px-2 hidden lg:block">
           {[
-            { label: 'Docs', value: stats.documents, color: '#800e13' },
-            { label: 'Chunks', value: stats.chunks, color: '#8b3a3e' },
-            { label: 'Queries', value: stats.queries, color: '#c1464a' },
-            { label: 'Conf.', value: `${stats.avg_confidence}%`, color: stats.avg_confidence > 60 ? '#800e13' : '#c1464a' },
+            { label: 'Docs', value: stats.documents, color: 'rgba(0,212,255,0.85)' },
+            { label: 'Chunks', value: stats.chunks, color: 'rgba(72,202,228,0.85)' },
+            { label: 'Queries', value: stats.queries, color: 'rgba(0,180,216,0.85)' },
+            { label: 'Conf.', value: `${stats.avg_confidence}%`, color: stats.avg_confidence > 60 ? 'rgba(0,212,255,0.85)' : 'rgba(0,180,216,0.85)' },
           ].map((s) => (
-            <div key={s.label} className="rounded-[10px] px-2 py-1.5" style={{ background: 'rgba(193,70,74,0.20)' }}>
+            <div key={s.label} className="rounded-[10px] px-2 py-1.5" style={{ background: 'rgba(0,180,216,0.10)' }}>
               <p className="font-display font-semibold text-[14px]" style={{ color: s.color }}>{s.value}</p>
               <p className="text-[9px] text-doc-text-muted">{s.label}</p>
             </div>
@@ -105,7 +110,7 @@ export default function Sidebar() {
       )}
 
       <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-doc-text-muted mt-5 px-2">
-        Documents
+        <span className="hidden lg:inline">Documents</span>
       </p>
 
       <div className="mt-2 space-y-[2px] flex-1 overflow-y-auto">
@@ -116,11 +121,11 @@ export default function Sidebar() {
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: i * 0.03 }}
-            className="group flex items-center gap-2 px-[10px] py-2 rounded-[14px] hover:bg-[rgba(193,70,74,0.25)] transition-colors"
+            className="group flex items-center gap-2 px-[10px] py-2 rounded-[14px] hover:bg-[rgba(0,180,216,0.08)] transition-colors"
           >
             <span
               className={`w-2 h-2 rounded-full flex-shrink-0 ${d.status === 'processing' ? 'animate-pulse' : ''}`}
-              style={{ background: statusDot[d.status] || '#8b3a3e' }}
+              style={{ background: statusDot[d.status] || 'var(--glow-dim)' }}
             />
             <span
               className="text-[12px] text-doc-text truncate flex-1 min-w-0 cursor-pointer hover:underline"
@@ -130,7 +135,12 @@ export default function Sidebar() {
               {d.filename}
             </span>
             {d.status === 'processing' && (
-              <span className="text-[9px] text-[#c1464a] flex-shrink-0 animate-pulse">Processing…</span>
+              <span
+                className="text-[9px] flex-shrink-0 animate-pulse hidden lg:block"
+                style={{ color: 'var(--ray)' }}
+              >
+                Processing…
+              </span>
             )}
             <div className="flex items-center gap-[2px] flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
               <button
@@ -146,10 +156,10 @@ export default function Sidebar() {
                   try { await deleteDoc(d.id); } finally { setDeletingId(null); }
                 }}
                 disabled={deletingId === d.id}
-                className="p-[3px] rounded hover:bg-[rgba(229,115,115,0.12)]"
+                className="p-[3px] rounded hover:bg-[rgba(0,180,216,0.10)]"
                 title="Delete document"
               >
-                <TrashIcon className="w-3 h-3" style={{ color: deletingId === d.id ? 'var(--text-muted)' : '#ba181b' }} />
+                <TrashIcon className="w-3 h-3" style={{ color: deletingId === d.id ? 'var(--text-abyss)' : 'var(--text-abyss)' }} />
               </button>
             </div>
           </motion.div>
@@ -162,17 +172,27 @@ export default function Sidebar() {
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: i * 0.05 }}
-            className="flex items-center gap-2 px-[10px] py-2 rounded-[14px] hover:bg-[rgba(193,70,74,0.25)] transition-colors"
+            className="flex items-center gap-2 px-[10px] py-2 rounded-[14px] hover:bg-[rgba(0,180,216,0.08)] transition-colors"
           >
             {f.status === 'uploading' ? (
-              <span className="w-2 h-2 rounded-full flex-shrink-0 animate-pulse" style={{ background: '#c1464a' }} />
+              <span className="w-2 h-2 rounded-full flex-shrink-0 animate-pulse" style={{ background: 'var(--ray)' }} />
             ) : (
               <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: dotOpacity[f.type] }} />
             )}
-            <span className="text-[12px] text-doc-text truncate flex-1 min-w-0">{f.name}</span>
-            <span className="text-[9px] ml-auto flex-shrink-0" style={{
-              color: f.status === 'uploading' ? '#c1464a' : f.status === 'error' ? '#ef5350' : f.status === 'done' ? '#800e13' : 'var(--text-muted)',
-            }}>
+            <span className="text-[12px] text-doc-text truncate flex-1 min-w-0 hidden lg:block">{f.name}</span>
+            <span
+              className="text-[9px] ml-auto flex-shrink-0 hidden lg:block"
+              style={{
+                color:
+                  f.status === 'uploading'
+                    ? 'var(--ray)'
+                    : f.status === 'error'
+                      ? 'var(--particle)'
+                      : f.status === 'done'
+                        ? 'var(--glow-soft)'
+                        : 'var(--text-abyss)',
+              }}
+            >
               {f.status === 'uploading' ? 'Uploading…' : f.status === 'error' ? 'Failed' : f.status === 'done' ? 'Done' : 'Pending'}
             </span>
           </motion.div>
@@ -185,8 +205,8 @@ export default function Sidebar() {
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="glass pressable flex items-center gap-[6px] rounded-full px-[14px] py-[7px] text-xs font-medium border border-[rgba(128,14,19,0.28)] mt-3 w-fit"
-          style={{ color: '#800e13' }}
+          className="glass pressable flex items-center gap-[6px] rounded-full px-[14px] py-[7px] text-xs font-medium border border-[rgba(0,180,216,0.22)] mt-3 w-fit"
+          style={{ color: 'var(--glow)' }}
         >
           <PlusIcon className="w-[14px] h-[14px]" /> Add Files
         </button>
@@ -217,25 +237,25 @@ export default function Sidebar() {
               transition={{ delay: i * 0.03 }}
               onClick={() => selectConversation(c)}
               className={`group flex items-start gap-2 px-[10px] py-[7px] rounded-[12px] cursor-pointer transition-colors ${
-                isActive ? 'bg-[rgba(128,14,19,0.18)]' : 'hover:bg-[rgba(193,70,74,0.20)]'
+                isActive ? 'bg-[rgba(0,180,216,0.10)]' : 'hover:bg-[rgba(0,180,216,0.06)]'
               }`}
             >
               <ChatBubbleLeftIcon
                 className="w-3 h-3 flex-shrink-0 mt-[3px]"
-                style={{ color: isActive ? '#800e13' : 'var(--text-muted)' }}
+                style={{ color: isActive ? 'var(--glow)' : 'var(--text-abyss)' }}
               />
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] text-doc-text truncate leading-tight">{c.title}</p>
-                <span className="text-[9px] text-doc-text-muted">
+                <p className="text-[11px] text-doc-text truncate leading-tight hidden lg:block">{c.title}</p>
+                <span className="text-[9px] text-doc-text-muted hidden lg:block">
                   {c.query_count} {c.query_count === 1 ? 'query' : 'queries'}
                 </span>
               </div>
               <button
                 onClick={(e) => { e.stopPropagation(); deleteConversation(c.id); }}
-                className="p-[2px] rounded opacity-0 group-hover:opacity-100 transition-opacity hover:bg-[rgba(229,115,115,0.12)]"
+                className="p-[2px] rounded opacity-0 group-hover:opacity-100 transition-opacity hover:bg-[rgba(0,180,216,0.10)]"
                 title="Delete branch"
               >
-                <TrashIcon className="w-3 h-3" style={{ color: '#ba181b' }} />
+                <TrashIcon className="w-3 h-3" style={{ color: 'var(--text-abyss)' }} />
               </button>
             </motion.div>
           );
@@ -252,7 +272,7 @@ export default function Sidebar() {
           type="button"
           onClick={() => navigate('/')}
           className="pressable w-full rounded-full py-[9px] font-display font-medium text-[12px] text-center"
-          style={{ background: 'rgba(193,70,74,0.40)', color: 'var(--text-primary)' }}
+          style={{ background: 'rgba(0,180,216,0.16)', color: 'var(--text-bright)' }}
         >
           ← Upload More
         </button>
@@ -260,7 +280,7 @@ export default function Sidebar() {
           type="button"
           onClick={() => { reset(); navigate('/projects'); }}
           className="pressable w-full rounded-full py-[11px] font-display font-medium text-[13px] text-center"
-          style={{ background: '#800e13', color: '#E8E0E1', boxShadow: 'var(--shadow-sm)' }}
+          style={{ background: 'var(--glow)', color: 'var(--abyss)', boxShadow: 'var(--shadow-sm)' }}
         >
           New Analysis
         </button>
@@ -271,19 +291,19 @@ export default function Sidebar() {
 
   return (
     <>
-      <button type="button" onClick={() => setMobileOpen(true)} className="lg:hidden fixed top-4 left-4 z-50 glass rounded-full p-2">
-        <Bars3Icon className="w-5 h-5" style={{ color: '#800e13' }} />
+      <button type="button" onClick={() => setMobileOpen(true)} className="md:hidden fixed top-4 left-4 z-50 glass rounded-full p-2">
+        <Bars3Icon className="w-5 h-5" style={{ color: 'var(--glow)' }} />
       </button>
 
       <AnimatePresence>
         {mobileOpen && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 z-40 lg:hidden" style={{ background: 'rgba(44,44,44,0.10)', backdropFilter: 'blur(2px)' }}
+              className="fixed inset-0 z-40 md:hidden" style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)' }}
               onClick={() => setMobileOpen(false)} />
             <motion.aside initial={{ x: -260 }} animate={{ x: 0 }} exit={{ x: -260 }}
               transition={{ type: 'spring', stiffness: 280, damping: 26 }}
-              className="fixed top-0 left-0 w-[260px] h-full glass-deep z-50 lg:hidden">
+              className="fixed top-0 left-0 w-[260px] h-full glass-deep z-50 md:hidden">
               <button type="button" onClick={() => setMobileOpen(false)} className="absolute top-4 right-4 text-doc-text-muted">
                 <XMarkIcon className="w-5 h-5" />
               </button>
@@ -293,8 +313,8 @@ export default function Sidebar() {
         )}
       </AnimatePresence>
 
-      <aside className="hidden lg:flex flex-col w-[220px] h-screen glass-deep flex-shrink-0 fixed left-0 top-0 z-40"
-        style={{ borderRight: '1px solid var(--glass-border-soft)' }}>
+      <aside className="hidden md:flex flex-col w-[64px] md:w-[64px] lg:w-[230px] h-screen glass-deep flex-shrink-0 fixed left-0 top-0 z-40"
+        style={{ borderRight: '1px solid rgba(0,180,216,0.10)' }}>
         {sidebarContent}
       </aside>
 

@@ -24,16 +24,18 @@ export default function ChatMessage({ message }: Props) {
           transition={{ duration: 0.28, ease: [0.34, 1.56, 0.64, 1] }}
           className="max-w-[68%] md:max-w-[74%] rounded-[18px_18px_4px_18px]"
           style={{
-            background: 'rgba(128,14,19,0.78)',
+            background: 'rgba(0,180,216,0.14)',
             backdropFilter: 'blur(14px)',
             WebkitBackdropFilter: 'blur(14px)',
-            border: '1px solid rgba(128,14,19,0.50)',
+            border: '1px solid rgba(0,180,216,0.30)',
             padding: '10px 16px',
-            color: '#E8E0E1',
-            boxShadow: 'var(--shadow-sm)',
+            color: 'var(--text-bright)',
+            boxShadow: '0 0 16px rgba(0,180,216,0.10)',
           }}
         >
-          <p className="text-sm" style={{ lineHeight: 1.55 }}>{message.text}</p>
+          <p style={{ fontFamily: 'DM Sans', fontWeight: 400, fontSize: 14, lineHeight: 1.55 }}>
+            {message.text}
+          </p>
         </motion.div>
       </div>
     );
@@ -48,8 +50,8 @@ export default function ChatMessage({ message }: Props) {
       className="w-full"
     >
       {/* Summary bubble */}
-      <div className="glass rounded-[4px_18px_18px_18px] mb-3" style={{ padding: '13px 17px' }}>
-        <p className="text-sm" style={{ color: 'var(--text-primary)', lineHeight: 1.62 }}>
+      <div className="glass rounded-[4px_18px_18px_18px] mb-3" style={{ padding: '13px 17px', maxWidth: '74%' }}>
+        <p style={{ fontFamily: 'DM Sans', fontWeight: 400, fontSize: 14, color: 'var(--text-mid)', lineHeight: 1.65 }}>
           {message.text}
         </p>
 
@@ -58,15 +60,15 @@ export default function ChatMessage({ message }: Props) {
           <div
             className="mt-3 rounded-[12px] px-3.5 py-2.5 text-[12px] flex items-start gap-2"
             style={{
-              background: 'var(--amber-10)',
-              border: '1px solid var(--amber-20)',
-              color: '#C77600',
+              background: 'rgba(0,78,106,0.25)',
+              border: '1px solid rgba(0,180,216,0.15)',
+              color: 'var(--text-mid)',
             }}
           >
             <span className="text-[14px] mt-[-1px]">&#9888;</span>
             <div>
-              <span className="font-semibold">Insufficient Data</span>
-              <p className="opacity-80 mt-0.5">{message.text}</p>
+              <span style={{ fontWeight: 500 }}>Insufficient Data</span>
+              <p className="opacity-80 mt-0.5">{sa.summary}</p>
             </div>
           </div>
         )}
@@ -84,9 +86,9 @@ export default function ChatMessage({ message }: Props) {
               onClick={() => setShowRaw(v => !v)}
               className="pressable text-[11px] font-medium rounded-full px-3.5 py-[5px] transition-all"
               style={{
-                background: showRaw ? 'var(--teal-20)' : 'var(--teal-10)',
-                border: '1px solid var(--teal-20)',
-                color: 'var(--teal)',
+                background: showRaw ? 'rgba(0,180,216,0.12)' : 'rgba(0,180,216,0.08)',
+                border: '1px solid rgba(0,180,216,0.18)',
+                color: 'var(--glow)',
               }}
             >
               {showRaw ? 'Hide Raw Answer' : 'Show Raw Answer'}

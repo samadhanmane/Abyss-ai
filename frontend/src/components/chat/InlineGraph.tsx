@@ -4,11 +4,25 @@ import ConfidenceRing from '@/components/charts/ConfidenceRing';
 import RiskGauge from '@/components/charts/RiskGauge';
 import type { ChatMessage } from '@/types/analysis';
 
+const FILL = 'rgba(0,180,216,0.28)';
+const ACTIVE = '#00B4D8';
+const GRID = 'rgba(0,180,216,0.10)';
+const TICK = '#1B6CA8';
+
 function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ value: number }>; label?: string }) {
   if (!active || !payload) return null;
   return (
     <div className="rounded-[10px] px-3 py-2 text-xs"
-      style={{ background: 'rgba(44,44,44,0.88)', backdropFilter: 'blur(8px)', border: '1px solid rgba(193,70,74,0.20)', color: '#E8E0E1' }}>
+      style={{
+        background: 'rgba(2,11,16,0.92)',
+        backdropFilter: 'blur(8px)',
+        border: '1px solid rgba(0,180,216,0.20)',
+        borderRadius: 10,
+        padding: '8px 12px',
+        fontFamily: 'DM Sans',
+        fontSize: 11,
+        color: 'var(--text-bright)',
+      }}>
       <p>{label}: {payload[0]?.value}</p>
     </div>
   );
@@ -45,10 +59,18 @@ export default function InlineGraph({ graphType, graphData }: Props) {
       {graphType === 'bar' && findingsData.length > 0 && (
         <ResponsiveContainer width="100%" height={140}>
           <BarChart data={findingsData}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,14,19,0.15)" vertical={false} />
-            <XAxis dataKey="name" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
+            <XAxis dataKey="name" tick={{ fontSize: 10, fill: TICK, fontFamily: 'DM Sans' }} tickLine={false} axisLine={false} />
             <Tooltip content={<ChartTooltip />} />
-            <Bar dataKey="value" fill="rgba(128,14,19,0.45)" radius={[4, 4, 0, 0]} activeBar={{ fill: '#800e13' }} />
+            <Bar
+              dataKey="value"
+              fill={FILL}
+              radius={[4, 4, 0, 0]}
+              activeBar={{ fill: ACTIVE }}
+              isAnimationActive={true}
+              animationDuration={900}
+              animationEasing="ease-out"
+            />
           </BarChart>
         </ResponsiveContainer>
       )}
@@ -73,9 +95,13 @@ export default function InlineGraph({ graphType, graphData }: Props) {
       {metrics.length > 0 && (
         <div className="flex gap-2 flex-wrap mt-2">
           {metrics.slice(0, 4).map((m, i) => (
-            <div key={i} className="rounded-[10px] px-3 py-1.5" style={{ background: 'rgba(193,70,74,0.30)', border: '1px solid rgba(128,14,19,0.20)' }}>
-              <p className="text-[13px] font-display font-semibold text-doc-text">{m.value}</p>
-              <p className="text-[9px] text-doc-text-muted">{m.label}</p>
+            <div
+              key={i}
+              className="rounded-[12px] px-3 py-2"
+              style={{ background: 'rgba(0,78,106,0.25)', border: '1px solid rgba(0,180,216,0.15)' }}
+            >
+              <p className="metric" style={{ fontSize: 13, color: 'var(--text-bright)' }}>{m.value}</p>
+              <p style={{ fontFamily: 'DM Sans', fontWeight: 300, fontSize: 9, color: 'var(--text-abyss)' }}>{m.label}</p>
             </div>
           ))}
         </div>
@@ -85,11 +111,18 @@ export default function InlineGraph({ graphType, graphData }: Props) {
       {sa?.findings && sa.findings.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mt-2">
           {sa.findings.slice(0, 4).map((f, i) => {
-            const sevColor = f.severity === 'high' || f.severity === 'critical' ? '#c1464a' 
-              : f.severity === 'medium' ? '#800e13' : '#8b3a3e';
+            const sevColor = f.severity === 'high' || f.severity === 'critical'
+              ? 'var(--ray)'
+              : f.severity === 'medium'
+                ? 'var(--glow)'
+                : 'rgba(72,202,228,0.85)';
             return (
               <span key={i} className="text-[10px] rounded-full px-2.5 py-0.5 font-medium"
-                style={{ background: `${sevColor}22`, border: `1px solid ${sevColor}44`, color: sevColor }}>
+                style={{
+                  background: 'rgba(0,180,216,0.08)',
+                  border: '1px solid rgba(0,180,216,0.18)',
+                  color: sevColor as unknown as string,
+                }}>
                 {f.id}: {f.title?.slice(0, 30)}
               </span>
             );
@@ -104,13 +137,13 @@ export default function InlineGraph({ graphType, graphData }: Props) {
             <span>Data Coverage</span>
             <span>{sa.data_coverage.score}%</span>
           </div>
-          <div className="h-[4px] rounded-full" style={{ background: 'rgba(193,70,74,0.40)' }}>
+          <div className="h-[4px] rounded-full" style={{ background: 'rgba(0,78,106,0.25)' }}>
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${sa.data_coverage.score}%` }}
               transition={{ duration: 0.7, ease: 'easeOut' }}
               className="h-full rounded-full"
-              style={{ background: sa.data_coverage.score > 60 ? '#800e13' : '#c1464a' }}
+              style={{ background: 'var(--glow)' }}
             />
           </div>
         </div>

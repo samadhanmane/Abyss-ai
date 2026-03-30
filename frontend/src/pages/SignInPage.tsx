@@ -37,48 +37,22 @@ export default function SignInPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col relative">
-      {/* Floating orbs */}
-      <div className="pointer-events-none fixed inset-0 z-0">
-        <div
-          className="absolute rounded-full float-anim"
-          style={{
-            width: 380, height: 380, top: -100, left: -120,
-            background: 'radial-gradient(circle, rgba(164,22,26,0.08), transparent 70%)',
-            filter: 'blur(48px)', animationDuration: '3.2s',
-          }}
-        />
-        <div
-          className="absolute rounded-full float-anim-slow"
-          style={{
-            width: 300, height: 300, bottom: -80, right: -80,
-            background: 'radial-gradient(circle, rgba(164,22,26,0.04), transparent 70%)',
-            filter: 'blur(40px)', animationDelay: '1.2s',
-          }}
-        />
-        <div
-          className="absolute rounded-full float-anim-xslow"
-          style={{
-            width: 200, height: 200, top: '42%', left: '62%',
-            background: 'radial-gradient(circle, rgba(164,22,26,0.05), transparent 70%)',
-            filter: 'blur(32px)', animationDelay: '2.5s',
-          }}
-        />
-      </div>
+    <>
+      <div style={{ position: 'relative', zIndex: 1 }} className="min-h-screen flex flex-col">
 
       {/* Top bar */}
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
         <Link
           to="/"
-          className="font-display font-semibold text-xl"
-          style={{ color: '#E8ECF0', letterSpacing: '0.12em' }}
+          className="glow-text"
+          style={{ fontFamily: 'Sora', fontWeight: 300, fontSize: 18, color: 'var(--text-bright)', letterSpacing: '0.08em' }}
         >
           ABYSS
         </Link>
         <Link
           to="/signup"
           className="glass pressable rounded-full px-5 py-2 text-[13px] font-medium text-doc-text-secondary
-            hover:border-[rgba(128,14,19,0.5)] hover:bg-[rgba(193,70,74,0.30)]"
+            hover:border-[rgba(0,180,216,0.40)] hover:bg-[rgba(0,180,216,0.12)]"
         >
           Create account
         </Link>
@@ -113,7 +87,7 @@ export default function SignInPage() {
             <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
               {apiError && (
                 <div className="rounded-xl px-4 py-2.5 text-[13px] font-medium"
-                  style={{ background: 'rgba(229,115,115,0.12)', color: '#ba181b', border: '1px solid rgba(229,115,115,0.25)' }}>
+                  style={{ background: 'rgba(0,78,106,0.20)', color: 'var(--text-mid)', border: '1px solid rgba(0,180,216,0.15)' }}>
                   {apiError}
                 </div>
               )}
@@ -135,14 +109,14 @@ export default function SignInPage() {
                   className="w-full rounded-xl px-4 py-2.5 text-sm outline-none transition-all
                     placeholder:text-doc-text-muted"
                   style={{
-                    background: 'rgba(22,28,36,0.80)',
+                    background: 'rgba(0,78,106,0.20)',
                     border: '1px solid var(--glass-border)',
                     color: 'var(--text-primary)',
                     boxShadow: 'var(--shadow-sm)',
                   }}
                   onFocus={(e) => {
-                    e.currentTarget.style.border = '1px solid rgba(128,14,19,0.60)';
-                    e.currentTarget.style.boxShadow = '0 0 0 3px rgba(128,14,19,0.12)';
+                    e.currentTarget.style.border = '1px solid rgba(0,180,216,0.60)';
+                    e.currentTarget.style.boxShadow = '0 0 0 3px rgba(0,180,216,0.12)';
                   }}
                   onBlur={(e) => {
                     e.currentTarget.style.border = '1px solid var(--glass-border)';
@@ -150,7 +124,7 @@ export default function SignInPage() {
                   }}
                 />
                 {errors.email && (
-                  <p className="text-[12px]" style={{ color: '#ba181b' }}>
+                  <p className="text-[12px]" style={{ color: 'var(--text-mid)' }}>
                     {errors.email.message}
                   </p>
                 )}
@@ -184,14 +158,14 @@ export default function SignInPage() {
                     className="w-full rounded-xl px-4 py-2.5 pr-10 text-sm outline-none transition-all
                       placeholder:text-doc-text-muted"
                     style={{
-                      background: 'rgba(22,28,36,0.80)',
+                      background: 'rgba(0,78,106,0.20)',
                       border: '1px solid var(--glass-border)',
                       color: 'var(--text-primary)',
                       boxShadow: 'var(--shadow-sm)',
                     }}
                     onFocus={(e) => {
-                      e.currentTarget.style.border = '1px solid rgba(128,14,19,0.60)';
-                      e.currentTarget.style.boxShadow = '0 0 0 3px rgba(128,14,19,0.12)';
+                      e.currentTarget.style.border = '1px solid rgba(0,180,216,0.60)';
+                      e.currentTarget.style.boxShadow = '0 0 0 3px rgba(0,180,216,0.12)';
                     }}
                     onBlur={(e) => {
                       e.currentTarget.style.border = '1px solid var(--glass-border)';
@@ -208,7 +182,7 @@ export default function SignInPage() {
                   </button>
                 </div>
                 {errors.password && (
-                  <p className="text-[12px]" style={{ color: '#ba181b' }}>
+                  <p className="text-[12px]" style={{ color: 'var(--text-mid)' }}>
                     {errors.password.message}
                   </p>
                 )}
@@ -218,10 +192,11 @@ export default function SignInPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="pressable mt-1 w-full rounded-xl py-2.5 text-sm font-semibold text-white
+                className="pressable mt-1 w-full rounded-xl py-2.5 text-sm font-semibold
                   transition-opacity disabled:opacity-60"
                 style={{
-                  background: '#a4161a',
+                  background: 'var(--glow)',
+                  color: 'var(--text-bright)',
                   boxShadow: 'var(--shadow-md)',
                 }}
               >
@@ -240,14 +215,14 @@ export default function SignInPage() {
             <button
               type="button"
               className="glass pressable w-full rounded-xl py-2.5 flex items-center justify-center gap-2.5
-                text-sm font-medium hover:bg-[rgba(193,70,74,0.25)]"
+                text-sm font-medium hover:bg-[rgba(0,180,216,0.12)]"
               style={{ color: 'var(--text-primary)' }}
             >
               <svg width="17" height="17" viewBox="0 0 48 48" fill="none">
-                <path d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6-6C34.6 5.1 29.6 3 24 3 12.4 3 3 12.4 3 24s9.4 21 21 21c10.5 0 20-7.6 20-21 0-1.3-.2-2.7-.5-4z" fill="#FFC107"/>
-                <path d="M6.3 14.7l7 5.1C15 16.1 19.1 13 24 13c3.1 0 5.9 1.1 8.1 2.9l6-6C34.6 5.1 29.6 3 24 3 16.3 3 9.7 7.9 6.3 14.7z" fill="#FF3D00"/>
-                <path d="M24 45c5.5 0 10.5-1.9 14.4-5.1l-6.6-5.6C29.8 35.9 27 37 24 37c-6.1 0-10.7-3.9-11.8-9.3L5.1 33.2C8.5 40.2 15.6 45 24 45z" fill="#4CAF50"/>
-                <path d="M44.5 20H24v8.5h11.8c-.9 3-2.9 5.5-5.4 7.2l6.6 5.6C41.5 37.7 45 31.3 45 24c0-1.3-.2-2.7-.5-4z" fill="#1976D2"/>
+                <path d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6-6C34.6 5.1 29.6 3 24 3 12.4 3 3 12.4 3 24s9.4 21 21 21c10.5 0 20-7.6 20-21 0-1.3-.2-2.7-.5-4z" fill="var(--glow)"/>
+                <path d="M6.3 14.7l7 5.1C15 16.1 19.1 13 24 13c3.1 0 5.9 1.1 8.1 2.9l6-6C34.6 5.1 29.6 3 24 3 16.3 3 9.7 7.9 6.3 14.7z" fill="rgba(0,212,255,0.85)"/>
+                <path d="M24 45c5.5 0 10.5-1.9 14.4-5.1l-6.6-5.6C29.8 35.9 27 37 24 37c-6.1 0-10.7-3.9-11.8-9.3L5.1 33.2C8.5 40.2 15.6 45 24 45z" fill="rgba(72,202,228,0.85)"/>
+                <path d="M44.5 20H24v8.5h11.8c-.9 3-2.9 5.5-5.4 7.2l6.6 5.6C41.5 37.7 45 31.3 45 24c0-1.3-.2-2.7-.5-4z" fill="rgba(0,180,216,0.85)"/>
               </svg>
               Continue with Google
             </button>
@@ -267,5 +242,6 @@ export default function SignInPage() {
         </motion.div>
       </main>
     </div>
+    </>
   );
 }

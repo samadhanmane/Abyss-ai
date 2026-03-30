@@ -31,30 +31,33 @@ export default function RiskGauge({ score }: Props) {
   return (
     <div className="flex justify-center">
       <svg viewBox="0 0 220 130" className="w-full max-w-[220px]">
-        <path d={arc(0, 1)} fill="none" stroke="#8b3a3e" strokeWidth={sw} strokeLinecap="round" />
-        <path d={arc(0, 0.33)} fill="none" stroke="rgba(128,14,19,0.70)" strokeWidth={sw} strokeLinecap="round" />
-        <path d={arc(0.33, 0.66)} fill="none" stroke="rgba(164,22,26,0.70)" strokeWidth={sw} strokeLinecap="round" />
-        <path d={arc(0.66, 1)} fill="none" stroke="rgba(164,22,26,1.0)" strokeWidth={sw} strokeLinecap="round" />
+        <path d={arc(0, 1)} fill="none" stroke="rgba(0,78,106,0.45)" strokeWidth={13} strokeLinecap="round" />
+        <path d={arc(0, 0.33)} fill="none" stroke="rgba(0,150,183,0.55)" strokeWidth={13} strokeLinecap="round" />
+        <path d={arc(0.33, 0.66)} fill="none" stroke="rgba(0,180,216,0.80)" strokeWidth={13} strokeLinecap="round" />
+        <path d={arc(0.66, 1)} fill="none" stroke="var(--ray)" strokeWidth={13} strokeLinecap="round" />
 
         <motion.line
           x1={cx}
           y1={cy}
           x2={cx}
           y2={cy - needleLen}
-          stroke="#a4161a"
-          strokeWidth={2}
+          stroke="var(--ray)"
+          strokeWidth={1.5}
           strokeLinecap="round"
-          style={{ transformOrigin: `${cx}px ${cy}px` }}
+          style={{
+            transformOrigin: `${cx}px ${cy}px`,
+            filter: 'drop-shadow(0 0 5px rgba(0,212,255,0.9))',
+          }}
           initial={{ rotate: -90 }}
           animate={{ rotate: needleAngle }}
           transition={{ type: 'spring', stiffness: 60, damping: 14, delay: 0.3 }}
         />
-        <circle cx={cx} cy={cy} r={4} fill="#a4161a" />
+        <circle cx={cx} cy={cy} r={4} fill="var(--ray)" />
 
-        <text x={cx} y={cy - 15} textAnchor="middle" className="font-display font-semibold text-[28px]" fill="var(--text-primary)">
+        <text x={cx} y={cy - 15} textAnchor="middle" className="metric" fontSize="26px" fill="var(--text-bright)">
           {score}
         </text>
-        <text x={cx} y={cy + 2} textAnchor="middle" className="text-[10px]" fill="var(--text-muted)">
+        <text x={cx} y={cy + 2} textAnchor="middle" fontSize="9px" fill="var(--text-abyss)" style={{ fontFamily: 'DM Sans' }}>
           Risk Score
         </text>
       </svg>

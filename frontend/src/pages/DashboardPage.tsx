@@ -69,23 +69,20 @@ export default function DashboardPage() {
   }, [documents, files, loadDocuments, loadStats]);
 
   return (
-    <div className="min-h-screen relative">
-      <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute rounded-full float-anim" style={{ width: 380, height: 380, top: -100, left: -100, background: 'radial-gradient(circle, rgba(164,22,26,0.08), transparent 70%)', filter: 'blur(48px)', animationDuration: '3.2s' }} />
-        <div className="absolute rounded-full float-anim-slow" style={{ width: 320, height: 320, bottom: -80, right: -80, background: 'radial-gradient(circle, rgba(164,22,26,0.04), transparent 70%)', filter: 'blur(40px)', animationDelay: '1.2s' }} />
-        <div className="absolute rounded-full float-anim-xslow" style={{ width: 220, height: 220, top: '38%', left: '58%', background: 'radial-gradient(circle, rgba(164,22,26,0.05), transparent 70%)', filter: 'blur(32px)', animationDelay: '2.5s' }} />
-      </div>
+    <>
+      <div className="min-h-screen relative" style={{ position: 'relative', zIndex: 1 }}>
+        <Sidebar />
 
-      <Sidebar />
-
-      <div className="lg:ml-[220px] relative z-10">
-        <TopBar />
-        <main className="px-5 md:px-7 py-7 max-w-5xl mx-auto">
-          <ReportSection />
-          {pipelineSteps.length > 0 && <PipelineTracker steps={pipelineSteps} query={currentQuery} />}
-          <ChatSection />
-        </main>
-      </div>
+        <div className="relative z-10 ml-0 lg:ml-[230px]">
+          <TopBar />
+          <main style={{ padding: 28 }}>
+            <div className="max-w-5xl mx-auto">
+              <ReportSection />
+              {pipelineSteps.length > 0 && <PipelineTracker steps={pipelineSteps} query={currentQuery} />}
+              <ChatSection />
+            </div>
+          </main>
+        </div>
 
       {/* Global document viewer triggered by citations */}
       {isOpen && (
@@ -97,6 +94,7 @@ export default function DashboardPage() {
           onClose={close}
         />
       )}
-    </div>
+      </div>
+    </>
   );
 }

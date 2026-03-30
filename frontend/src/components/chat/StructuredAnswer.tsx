@@ -5,11 +5,11 @@ import { useAnalysisStore } from '@/store/analysisStore';
 
 /* ── Severity palette ── */
 const SEV = {
-  critical: { bg: 'rgba(186,24,27,0.14)', border: 'rgba(186,24,27,0.35)', text: '#ba181b' },
-  high:     { bg: 'rgba(164,22,26,0.12)', border: 'rgba(164,22,26,0.30)', text: '#c1464a' },
-  medium:   { bg: 'rgba(128,14,19,0.10)', border: 'rgba(128,14,19,0.25)', text: '#9e4a4d' },
-  low:      { bg: 'rgba(128,14,19,0.07)', border: 'rgba(128,14,19,0.16)', text: '#8b6365' },
-  info:     { bg: 'rgba(128,14,19,0.05)', border: 'rgba(128,14,19,0.10)', text: '#9E8E90' },
+  critical: { bg: 'rgba(0,212,255,0.10)', border: 'rgba(0,212,255,0.25)', text: 'var(--ray)' },
+  high:     { bg: 'rgba(0,212,255,0.08)', border: 'rgba(0,212,255,0.18)', text: 'var(--ray)' },
+  medium:   { bg: 'rgba(0,180,216,0.08)', border: 'rgba(0,180,216,0.18)', text: 'var(--glow)' },
+  low:      { bg: 'rgba(72,202,228,0.07)', border: 'rgba(0,180,216,0.14)', text: 'rgba(72,202,228,0.95)' },
+  info:     { bg: 'rgba(0,78,106,0.18)', border: 'rgba(0,180,216,0.12)', text: 'var(--text-abyss)' },
 } as Record<string, { bg: string; border: string; text: string }>;
 
 function sev(s: string) { return SEV[s] || SEV.info; }
@@ -111,7 +111,7 @@ function SourcePill({ source, i, onCite }: { source: Source; i: number; onCite: 
       {name.length > 22 ? name.slice(0, 20) + '…' : name}
       {source.page != null && `, p.${source.page}`}
       {score != null && (
-        <span style={{ color: 'var(--amber)' }}>({Math.round(score * 100)}%)</span>
+        <span className="metric" style={{ color: 'var(--text-abyss)' }}>({Math.round(score * 100)}%)</span>
       )}
     </motion.button>
   );
@@ -166,7 +166,7 @@ export default function StructuredAnswer({ data, complexity }: Props) {
               </p>
               <div
                 className="h-[2px] w-8 rounded-full mt-1.5"
-                style={{ background: complexity === 'simple' ? 'var(--teal)' : 'var(--amber)' }}
+                style={{ background: complexity === 'simple' ? 'var(--glow)' : 'var(--ray)' }}
               />
             </div>
           )}
@@ -180,7 +180,7 @@ export default function StructuredAnswer({ data, complexity }: Props) {
               </p>
               <div
                 className="h-[2px] w-8 rounded-full mt-1.5"
-                style={{ background: coveragePercent > 60 ? 'var(--teal)' : 'var(--amber)' }}
+                style={{ background: coveragePercent > 60 ? 'var(--glow)' : 'var(--ray)' }}
               />
             </div>
           )}
@@ -203,11 +203,11 @@ export default function StructuredAnswer({ data, complexity }: Props) {
       {redFlags.length > 0 && (
         <div
           className="glass rounded-[16px] p-4"
-          style={{ borderColor: 'rgba(239,83,80,0.18)' }}
+          style={{ borderColor: 'rgba(0,212,255,0.18)' }}
         >
           <div className="flex items-center gap-2 mb-3">
-            <span style={{ color: '#ba181b' }}>&#9873;</span>
-            <p className="text-[13px] font-bold" style={{ color: '#ba181b' }}>Red Flags</p>
+            <span style={{ color: 'var(--ray)' }}>&#9873;</span>
+            <p className="text-[13px] font-bold" style={{ color: 'var(--text-bright)' }}>Red Flags</p>
           </div>
           <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
             {redFlags.map((rf, i) => <RedFlagRow key={i} flag={rf} i={i} />)}
@@ -222,42 +222,40 @@ export default function StructuredAnswer({ data, complexity }: Props) {
             <p className="text-[13px] font-bold" style={{ color: 'var(--text-primary)' }}>Data Coverage</p>
             <span
               className="text-[18px] font-display font-bold"
-              style={{ color: coveragePercent > 60 ? 'var(--teal)' : 'var(--amber)' }}
+              style={{ color: coveragePercent > 60 ? 'var(--glow)' : 'var(--ray)' }}
             >
               {coveragePercent}%
             </span>
           </div>
           {/* Bar */}
-          <div className="h-[6px] rounded-full mb-4" style={{ background: 'var(--teal-15)' }}>
+          <div className="h-[6px] rounded-full mb-4" style={{ background: 'rgba(0,78,106,0.25)' }}>
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${coveragePercent}%` }}
               transition={{ duration: 0.8, ease: 'easeOut' }}
               className="h-full rounded-full"
               style={{
-                background: coveragePercent > 60
-                  ? 'linear-gradient(90deg, var(--teal), #660708)'
-                  : 'linear-gradient(90deg, var(--amber), #FF9800)',
+                background: 'linear-gradient(90deg, var(--glow), var(--ray))',
               }}
             />
           </div>
           <div className="grid grid-cols-2 gap-6">
             {coverage.available?.length > 0 && (
               <div>
-                <p className="text-[11px] font-semibold mb-1.5" style={{ color: 'var(--teal)' }}>Available</p>
+                <p className="text-[11px] font-semibold mb-1.5" style={{ color: 'var(--glow)' }}>Available</p>
                 {coverage.available.map((item, i) => (
                   <p key={i} className="text-[11px] py-[1px] flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
-                    <span style={{ color: 'var(--teal)' }}>&#10003;</span> {item}
+                    <span style={{ color: 'var(--glow)' }}>&#10003;</span> {item}
                   </p>
                 ))}
               </div>
             )}
             {coverage.missing?.length > 0 && (
               <div>
-                <p className="text-[11px] font-semibold mb-1.5" style={{ color: '#ba181b' }}>Missing</p>
+                <p className="text-[11px] font-semibold mb-1.5" style={{ color: 'var(--ray)' }}>Missing</p>
                 {coverage.missing.map((item, i) => (
                   <p key={i} className="text-[11px] py-[1px] flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-                    <span style={{ color: '#ba181b' }}>&#10007;</span> {item}
+                    <span style={{ color: 'var(--ray)' }}>&#10007;</span> {item}
                   </p>
                 ))}
               </div>
@@ -285,7 +283,7 @@ export default function StructuredAnswer({ data, complexity }: Props) {
           <ul className="space-y-1">
             {recommendations.map((r, i) => (
               <li key={i} className="text-[12px] flex items-start gap-2" style={{ color: 'var(--text-secondary)' }}>
-                <span style={{ color: 'var(--amber)' }} className="mt-[1px]">&#8250;</span>
+                <span style={{ color: 'var(--glow)' }} className="mt-[1px]">&#8250;</span>
                 {r}
               </li>
             ))}

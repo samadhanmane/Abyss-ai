@@ -55,8 +55,18 @@ export default function ReportSection() {
 
   return (
     <div>
-      <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-doc-text-muted mb-4">
-        Report Overview
+      <p
+        style={{
+          fontFamily: 'DM Sans',
+          fontWeight: 400,
+          fontSize: 9,
+          letterSpacing: '0.14em',
+          color: 'var(--text-abyss)',
+          textTransform: 'uppercase',
+          marginBottom: 16,
+        }}
+      >
+        REPORT OVERVIEW
       </p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {cards.map((card, i) => (

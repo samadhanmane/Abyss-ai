@@ -23,10 +23,23 @@ interface AuthStore {
   logout: () => void;
 }
 
+const DEMO_EMAIL = 'demo@docanalyser.dev';
+const DEMO_PASSWORD = 'demo123';
+const DEMO_TOKEN = 'demo-token';
+
 export const useAuthStore = create<AuthStore>((set, get) => ({
   user: null,
   isAuthenticated: !!localStorage.getItem('aidd_token'),
   login: async (email, password) => {
+    // Simple offline demo login (works without backend).
+    if (email === DEMO_EMAIL && password === DEMO_PASSWORD) {
+      localStorage.setItem('aidd_token', DEMO_TOKEN);
+      set({
+        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'vc_analyst' },
+        isAuthenticated: true,
+      });
+      return;
+    }
     const r = await apiLogin(email, password);
     localStorage.setItem('aidd_token', r.token);
     set({ user: r.user, isAuthenticated: true });
@@ -42,6 +55,14 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     if (u) set({ user: { ...u, role } });
   },
   loadUser: async () => {
+    const token = localStorage.getItem('aidd_token');
+    if (token === DEMO_TOKEN) {
+      set({
+        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'vc_analyst' },
+        isAuthenticated: true,
+      });
+      return;
+    }
     try {
       const u = await apiMe();
       set({ user: u, isAuthenticated: true });

@@ -29,12 +29,6 @@ export default function RoleSelectPage() {
 
   return (
     <div className="min-h-screen flex flex-col relative">
-      {/* Floating orbs */}
-      <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute rounded-full float-anim" style={{ width: 380, height: 380, top: -100, left: -120, background: 'radial-gradient(circle, rgba(164,22,26,0.08), transparent 70%)', filter: 'blur(48px)', animationDuration: '3.2s' }} />
-        <div className="absolute rounded-full float-anim-slow" style={{ width: 300, height: 300, bottom: -80, right: -80, background: 'radial-gradient(circle, rgba(164,22,26,0.04), transparent 70%)', filter: 'blur(40px)', animationDelay: '1.2s' }} />
-      </div>
-
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
         <span className="font-display font-semibold text-xl" style={{ color: '#E8ECF0', letterSpacing: '0.12em' }}>
           ABYSS

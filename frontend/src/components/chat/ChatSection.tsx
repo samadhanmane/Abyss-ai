@@ -16,9 +16,21 @@ export default function ChatSection() {
     <div>
       {/* Divider */}
       <div className="flex items-center gap-[14px] mt-9 mb-7 max-w-[700px] mx-auto">
-        <hr className="flex-1 border-none h-px" style={{ background: 'linear-gradient(90deg, transparent 0%, rgba(128,14,19,0.30) 100%)' }} />
-        <span className="text-xs text-doc-text-muted whitespace-nowrap">Ask your documents</span>
-        <hr className="flex-1 border-none h-px" style={{ background: 'linear-gradient(90deg, rgba(128,14,19,0.30) 0%, transparent 100%)' }} />
+        <hr className="flex-1 border-none h-px" style={{ background: 'linear-gradient(90deg,transparent,rgba(0,180,216,0.25),transparent)' }} />
+        <span
+          className="whitespace-nowrap"
+          style={{
+            fontFamily: 'DM Sans',
+            fontWeight: 300,
+            fontSize: 10,
+            letterSpacing: '0.12em',
+            color: 'var(--text-abyss)',
+            textTransform: 'uppercase',
+          }}
+        >
+          SURFACE QUERIES
+        </span>
+        <hr className="flex-1 border-none h-px" style={{ background: 'linear-gradient(90deg,transparent,rgba(0,180,216,0.25),transparent)' }} />
       </div>
 
       {/* Messages */}
@@ -30,9 +42,9 @@ export default function ChatSection() {
         {isChatLoading && (
           <div className="flex justify-start">
             <div className="glass rounded-[4px_18px_18px_18px] px-4 py-3 flex items-center gap-[5px]">
-              <span className="w-[7px] h-[7px] rounded-full dot-1" style={{ background: '#c1464a' }} />
-              <span className="w-[7px] h-[7px] rounded-full dot-2" style={{ background: '#c1464a' }} />
-              <span className="w-[7px] h-[7px] rounded-full dot-3" style={{ background: '#c1464a' }} />
+              <span className="w-[7px] h-[7px] rounded-full dot-1" style={{ background: 'var(--glow)' }} />
+              <span className="w-[7px] h-[7px] rounded-full dot-2" style={{ background: 'var(--glow)' }} />
+              <span className="w-[7px] h-[7px] rounded-full dot-3" style={{ background: 'var(--glow)' }} />
             </div>
           </div>
         )}

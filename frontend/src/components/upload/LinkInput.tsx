@@ -5,23 +5,34 @@ export default function LinkInput() {
   const [url, setUrl] = useState('');
 
   return (
-    <div className="glass w-full max-w-[620px] mx-auto rounded-full px-5 py-[10px] flex items-center gap-[10px]">
-      <LinkIcon className="w-4 h-4 flex-shrink-0" style={{ color: '#800e13' }} />
+    <div
+      className="glass w-full max-w-[640px] mx-auto flex items-center gap-[10px]"
+      style={{ borderRadius: 999, padding: '10px 12px 10px 20px' }}
+    >
+      <LinkIcon className="w-4 h-4 flex-shrink-0" style={{ color: 'rgba(0,180,216,0.55)' }} />
       <input
         type="url"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
-        placeholder="Paste a document URL..."
-        className="flex-1 bg-transparent outline-none text-sm text-doc-text placeholder:text-doc-text-muted"
+        placeholder="Paste a document URL or web link..."
+        className="flex-1 bg-transparent outline-none"
+        style={{
+          fontFamily: 'DM Sans',
+          fontWeight: 300,
+          fontSize: 13,
+          color: 'var(--text-bright)',
+        }}
       />
       <button
         type="button"
-        className="pressable font-medium text-xs rounded-full px-[18px] py-[6px] flex-shrink-0
-          hover:border-[#800e13]"
+        className="glass pressable flex-shrink-0"
         style={{
-          background: 'rgba(193,70,74,0.60)',
-          color: 'var(--text-primary)',
-          border: '1px solid rgba(128,14,19,0.30)',
+          borderRadius: 999,
+          padding: '6px 18px',
+          fontFamily: 'DM Sans',
+          fontWeight: 400,
+          fontSize: 12,
+          color: 'var(--text-mid)',
         }}
       >
         Attach

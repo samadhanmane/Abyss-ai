@@ -6,6 +6,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/store/analysisStore";
 import SplashScreen from "@/components/SplashScreen";
+import CustomCursor from "@/components/ui/CustomCursor";
+import OceanBackground from "@/components/ocean/OceanBackground";
 import UploadPage from "./pages/UploadPage";
 import DashboardPage from "./pages/DashboardPage";
 import SignInPage from "./pages/SignInPage";
@@ -34,17 +36,20 @@ function AppInner() {
   if (showSplash) return <SplashScreen onComplete={handleSplashDone} />;
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/signin" element={<SignInPage />} />
-        <Route path="/signup" element={<SignUpPage />} />
-        <Route path="/role" element={<RequireAuth><RoleSelectPage /></RequireAuth>} />
-        <Route path="/projects" element={<RequireAuth><ProjectsPage /></RequireAuth>} />
-        <Route path="/" element={<RequireAuth><UploadPage /></RequireAuth>} />
-        <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </BrowserRouter>
+    <>
+      <OceanBackground />
+      <BrowserRouter>
+        <Routes>
+          <Route path="/signin" element={<SignInPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/role" element={<RequireAuth><RoleSelectPage /></RequireAuth>} />
+          <Route path="/projects" element={<RequireAuth><ProjectsPage /></RequireAuth>} />
+          <Route path="/" element={<RequireAuth><UploadPage /></RequireAuth>} />
+          <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </BrowserRouter>
+    </>
   );
 }
 
@@ -53,6 +58,7 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
+      <CustomCursor />
       <AppInner />
     </TooltipProvider>
   </QueryClientProvider>

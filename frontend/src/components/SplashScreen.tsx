@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import OceanBackground from '@/components/ocean/OceanBackground';
 
 interface Props {
   onComplete: () => void;
@@ -23,8 +24,9 @@ export default function SplashScreen({ onComplete }: Props) {
         animate={{ opacity: phase === 'exit' ? 0 : 1 }}
         transition={{ duration: 0.6 }}
         className="fixed inset-0 z-[9999] flex flex-col items-center justify-center"
-        style={{ background: '#0A0607' }}
+        style={{ background: 'var(--abyss)' }}
       >
+        <OceanBackground />
         {/* Ambient glow */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <motion.div
@@ -36,7 +38,7 @@ export default function SplashScreen({ onComplete }: Props) {
               width: 500, height: 500,
               top: '50%', left: '50%',
               transform: 'translate(-50%, -50%)',
-              background: 'radial-gradient(circle, rgba(164,22,26,0.12) 0%, transparent 70%)',
+              background: 'radial-gradient(circle, rgba(0,180,216,0.10) 0%, transparent 70%)',
               filter: 'blur(60px)',
             }}
           />
@@ -55,9 +57,9 @@ export default function SplashScreen({ onComplete }: Props) {
         >
           <h1
             className="font-display font-bold text-[48px] md:text-[64px] tracking-[0.18em] uppercase"
-            style={{ color: '#E8ECF0' }}
+            style={{ color: 'var(--text-bright)', fontWeight: 300, letterSpacing: '0.12em' }}
           >
-            Abyss
+            ABYSS
           </h1>
 
           {/* Underline glow */}
@@ -71,7 +73,7 @@ export default function SplashScreen({ onComplete }: Props) {
             <div
               className="h-full w-full"
               style={{
-                background: 'linear-gradient(90deg, transparent, rgba(164,22,26,0.60), transparent)',
+                background: 'linear-gradient(90deg, transparent, rgba(0,212,255,0.55), transparent)',
               }}
             />
           </motion.div>
@@ -95,9 +97,9 @@ export default function SplashScreen({ onComplete }: Props) {
           transition={{ delay: 0.8, duration: 0.3 }}
           className="relative z-10 flex items-center gap-[6px] mt-8"
         >
-          <span className="w-[5px] h-[5px] rounded-full dot-1" style={{ background: 'var(--cyan)' }} />
-          <span className="w-[5px] h-[5px] rounded-full dot-2" style={{ background: 'var(--cyan)' }} />
-          <span className="w-[5px] h-[5px] rounded-full dot-3" style={{ background: 'var(--cyan)' }} />
+          <span className="w-[5px] h-[5px] rounded-full dot-1" style={{ background: 'var(--glow)' }} />
+          <span className="w-[5px] h-[5px] rounded-full dot-2" style={{ background: 'var(--glow)' }} />
+          <span className="w-[5px] h-[5px] rounded-full dot-3" style={{ background: 'var(--glow)' }} />
         </motion.div>
       </motion.div>
     </AnimatePresence>

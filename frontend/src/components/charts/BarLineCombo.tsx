@@ -1,5 +1,11 @@
 import { ComposedChart, Bar, Line, XAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
+const FILL = 'rgba(0,180,216,0.28)';
+const ACTIVE = '#00B4D8';
+const LINE = '#00D4FF';
+const GRID = 'rgba(0,180,216,0.10)';
+const TICK = '#1B6CA8';
+
 interface DataPoint {
   month: string;
   revenue: number;
@@ -16,13 +22,17 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
     <div
       className="rounded-[10px] px-3 py-2 text-xs"
       style={{
-        background: 'rgba(44,44,44,0.88)',
+        background: 'rgba(2,11,16,0.92)',
         backdropFilter: 'blur(8px)',
-        border: '1px solid rgba(193,70,74,0.20)',
-        color: '#E8E0E1',
+        border: '1px solid rgba(0,180,216,0.20)',
+        borderRadius: 10,
+        padding: '8px 12px',
+        fontFamily: 'DM Sans',
+        fontSize: 11,
+        color: 'var(--text-bright)',
       }}
     >
-      <p className="font-medium">{label}</p>
+      <p style={{ fontWeight: 500 }}>{label}</p>
       {payload.map((p) => (
         <p key={p.dataKey}>{p.dataKey}: {p.value}</p>
       ))}
@@ -34,26 +44,28 @@ export default function BarLineCombo({ data }: Props) {
   return (
     <ResponsiveContainer width="100%" height={165}>
       <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,14,19,0.14)" vertical={false} />
-        <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} />
+        <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
+        <XAxis dataKey="month" tick={{ fontSize: 10, fill: TICK, fontFamily: 'DM Sans' }} tickLine={false} axisLine={false} />
         <Tooltip content={<CustomTooltip />} />
         <Bar
           dataKey="revenue"
-          fill="rgba(128,14,19,0.30)"
+          fill={FILL}
           radius={[4, 4, 0, 0]}
-          activeBar={{ fill: '#800e13' }}
-          isAnimationActive
+          activeBar={{ fill: ACTIVE }}
+          isAnimationActive={true}
           animationDuration={900}
+          animationEasing="ease-out"
         />
         <Line
           type="monotone"
           dataKey="growth"
-          stroke="#c1464a"
+          stroke={LINE}
           strokeWidth={2}
-          dot={{ fill: '#c1464a', r: 3, strokeWidth: 0 }}
-          activeDot={{ r: 5, fill: '#c1464a' }}
-          isAnimationActive
+          dot={{ fill: LINE, r: 3, strokeWidth: 0 }}
+          activeDot={{ r: 5, fill: LINE }}
+          isAnimationActive={true}
           animationDuration={900}
+          animationEasing="ease-out"
         />
       </ComposedChart>
     </ResponsiveContainer>
