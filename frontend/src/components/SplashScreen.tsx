@@ -29,7 +29,8 @@ export default function SplashScreen({ onComplete }: Props) {
       {/* Content — fades to nothing during exit, leaving black */}
       <div style={{
         opacity: phase === 'exit' || phase === 'fadeout' ? 0 : phase === 'enter' ? 0 : 1,
-        transition: 'opacity 0.6s ease',
+        transform: phase === 'enter' ? 'translateY(30px)' : 'translateY(0)',
+        transition: 'opacity 0.8s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
