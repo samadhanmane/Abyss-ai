@@ -1,13 +1,12 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { XMarkIcon, MagnifyingGlassIcon } from '@heroicons/react/20/solid';
+import { XMarkIcon, MagnifyingGlassIcon, ArrowPathIcon } from '@heroicons/react/20/solid';
 import { apiGetDocumentContent, type DocContent } from '@/api/client';
 
 interface Props {
   docId: string;
   filename: string;
   onClose: () => void;
-  /** Optional: scroll to this page + highlight this text */
   targetPage?: number;
   highlightText?: string;
 }
@@ -18,33 +17,68 @@ export default function DocumentViewer({ docId, filename, onClose, targetPage, h
   const [error, setError] = useState('');
   const [search, setSearch] = useState(highlightText || '');
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const abortRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
+
+  const loadContent = useCallback(async () => {
+    // Cancel any in-flight request
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
+
+    // Track this request to prevent stale overwrites
+    const thisRequest = ++requestIdRef.current;
+
+    // Reset state
+    setLoading(true);
+    setError('');
+    setContent(null);
+    pageRefs.current.clear();
+
+    try {
+      const data = await apiGetDocumentContent(docId);
+      // Only apply if this is still the latest request
+      if (thisRequest === requestIdRef.current) {
+        setContent(data);
+      }
+    } catch (e) {
+      if (thisRequest === requestIdRef.current) {
+        setError(e instanceof Error ? e.message : 'Failed to load document');
+      }
+    } finally {
+      if (thisRequest === requestIdRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [docId]);
 
   useEffect(() => {
-    setLoading(true);
-    apiGetDocumentContent(docId)
-      .then(setContent)
-      .catch(e => setError(e instanceof Error ? e.message : 'Failed to load'))
-      .finally(() => setLoading(false));
-  }, [docId]);
+    loadContent();
+    return () => { abortRef.current?.abort(); };
+  }, [loadContent]);
 
   // Scroll to target page once content loads
   useEffect(() => {
-    if (content && targetPage) {
+    if (!content || !targetPage) return;
+    // Wait for DOM to render pages, then scroll
+    const timer = setTimeout(() => {
       const el = pageRefs.current.get(targetPage);
-      if (el) {
-        setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
-      }
-    }
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 300);
+    return () => clearTimeout(timer);
   }, [content, targetPage]);
 
   const highlightMatches = (text: string) => {
     if (!search.trim()) return text;
-    const parts = text.split(new RegExp(`(${search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
-    return parts.map((part, i) =>
-      part.toLowerCase() === search.toLowerCase()
-        ? <mark key={i} style={{ background: 'var(--amber-40)', color: 'var(--text-primary)', borderRadius: 2, padding: '0 2px' }}>{part}</mark>
-        : part
-    );
+    try {
+      const parts = text.split(new RegExp(`(${search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+      return parts.map((part, i) =>
+        part.toLowerCase() === search.toLowerCase()
+          ? <mark key={i} style={{ background: 'var(--amber-40)', color: 'var(--text-primary)', borderRadius: 2, padding: '0 2px' }}>{part}</mark>
+          : part
+      );
+    } catch {
+      return text;
+    }
   };
 
   return (
@@ -75,7 +109,7 @@ export default function DocumentViewer({ docId, filename, onClose, targetPage, h
                 {filename}
               </h3>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {content ? `${content.page_count} page${content.page_count !== 1 ? 's' : ''}` : 'Loading...'}
+                {loading ? 'Loading...' : content ? `${content.page_count} page${content.page_count !== 1 ? 's' : ''}` : 'No content'}
               </p>
             </div>
             <button onClick={onClose} className="pressable rounded-full p-1.5 hover:bg-[var(--teal-10)]">
@@ -119,9 +153,18 @@ export default function DocumentViewer({ docId, filename, onClose, targetPage, h
             )}
 
             {error && (
-              <div className="rounded-xl px-4 py-3 mt-4 text-[13px]"
+              <div className="rounded-xl px-4 py-3 mt-4 text-[13px] flex items-center justify-between"
                 style={{ background: 'rgba(229,115,115,0.10)', color: '#D32F2F', border: '1px solid rgba(229,115,115,0.25)' }}>
-                {error}
+                <span>{error}</span>
+                <button onClick={loadContent} className="ml-3 flex items-center gap-1 text-[11px] font-medium hover:opacity-80">
+                  <ArrowPathIcon className="w-3.5 h-3.5" /> Retry
+                </button>
+              </div>
+            )}
+
+            {!loading && !error && content && content.pages.length === 0 && (
+              <div className="text-center py-16 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                No content extracted. Document may still be processing.
               </div>
             )}
 

@@ -915,6 +915,199 @@ async def project_insights(project_id: str, db: AsyncSession = Depends(get_db)):
     }
 
 
+@app.get("/api/stats/project/{project_id}/report")
+async def project_document_report(project_id: str, db: AsyncSession = Depends(get_db)):
+    """
+    Standalone document-based report. Analyzes indexed documents directly
+    using LLM — NOT dependent on user queries. Gives a complete overview
+    of document health, coverage, risk signals, and data quality.
+    """
+    # 1. Get all documents and their status
+    docs_result = await db.execute(
+        select(Document).where(Document.project_id == project_id).order_by(Document.created_at.desc())
+    )
+    docs = docs_result.scalars().all()
+    if not docs:
+        return {
+            "status": "no_documents",
+            "documents": {"total": 0, "indexed": 0, "processing": 0, "failed": 0, "files": []},
+            "coverage": {"score": 0, "types_found": [], "types_missing": [], "summary": "No documents uploaded yet."},
+            "risk": {"score": 0, "level": "info", "signals": [], "summary": "Upload documents to generate risk assessment."},
+            "data_quality": {"score": 0, "issues": [], "summary": "No data to assess."},
+            "statistics": {"total_pages": 0, "total_chunks": 0, "total_size_mb": 0, "avg_pages_per_doc": 0},
+            "recommendations": ["Upload financial documents, contracts, or reports to begin analysis."],
+        }
+
+    # 2. Compute document statistics
+    total = len(docs)
+    indexed = sum(1 for d in docs if d.status == DocStatus.INDEXED)
+    processing = sum(1 for d in docs if d.status == DocStatus.PROCESSING)
+    failed = sum(1 for d in docs if d.status == DocStatus.FAILED)
+    total_pages = sum(d.page_count or 0 for d in docs)
+    total_size = sum(d.file_size or 0 for d in docs)
+
+    chunk_count = (await db.execute(
+        select(func.count(Chunk.id)).where(Chunk.project_id == project_id)
+    )).scalar() or 0
+
+    # 3. Classify document types from filenames
+    doc_types_found = set()
+    file_infos = []
+    for d in docs:
+        name_lower = (d.original_name or "").lower()
+        file_infos.append({
+            "name": d.original_name, "status": d.status.value,
+            "pages": d.page_count, "chunks": d.chunk_count or 0,
+        })
+        if any(k in name_lower for k in ["financial", "income", "balance", "p&l", "revenue", "profit"]):
+            doc_types_found.add("Financial Statements")
+        if any(k in name_lower for k in ["contract", "agreement", "nda", "mou", "terms"]):
+            doc_types_found.add("Legal / Contracts")
+        if any(k in name_lower for k in ["pitch", "deck", "presentation", "ppt"]):
+            doc_types_found.add("Pitch Deck / Presentations")
+        if any(k in name_lower for k in ["cap", "share", "equity", "stock", "vesting"]):
+            doc_types_found.add("Cap Table / Equity")
+        if any(k in name_lower for k in ["tax", "compliance", "audit", "regulatory"]):
+            doc_types_found.add("Tax / Compliance")
+        if any(k in name_lower for k in ["employee", "team", "org", "hr", "payroll", "salary"]):
+            doc_types_found.add("HR / Team")
+        if any(k in name_lower for k in ["tech", "architecture", "api", "infra", "code"]):
+            doc_types_found.add("Technology / IP")
+        if any(k in name_lower for k in ["customer", "client", "user", "retention"]):
+            doc_types_found.add("Customer Data")
+
+    # If no keyword match, mark as "General"
+    if not doc_types_found:
+        doc_types_found.add("General Documents")
+
+    all_dd_types = {"Financial Statements", "Legal / Contracts", "Cap Table / Equity",
+                    "Tax / Compliance", "HR / Team", "Technology / IP", "Customer Data",
+                    "Pitch Deck / Presentations"}
+    types_missing = list(all_dd_types - doc_types_found)
+
+    # 4. Sample chunks for LLM-based risk analysis
+    chunks_result = await db.execute(
+        select(Chunk.text, Chunk.page_number, Document.original_name)
+        .join(Document, Chunk.document_id == Document.id)
+        .where(Chunk.project_id == project_id)
+        .order_by(func.random())
+        .limit(15)
+    )
+    sample_chunks = chunks_result.all()
+
+    risk_signals = []
+    data_quality_issues = []
+    llm_summary = ""
+
+    if sample_chunks and indexed > 0:
+        # 5. Use LLM to analyze document content for risk signals
+        context = "\n\n---\n\n".join(
+            f"[{row.original_name}, Page {row.page_number}]\n{row.text[:600]}"
+            for row in sample_chunks
+        )
+
+        try:
+            from backend.modules.agent.pipeline import llm_call
+            llm_response = await asyncio.to_thread(llm_call, None, f"""You are a due diligence analyst reviewing uploaded documents.
+Analyze these document excerpts and provide a standalone assessment.
+
+DOCUMENT EXCERPTS:
+{context}
+
+DOCUMENT STATS: {total} documents, {total_pages} pages, {chunk_count} chunks.
+DOCUMENT TYPES FOUND: {', '.join(doc_types_found)}
+MISSING TYPES: {', '.join(types_missing) if types_missing else 'None'}
+
+Respond in JSON only:
+{{
+    "risk_score": 0-100,
+    "risk_level": "low|medium|high|critical",
+    "risk_signals": [
+        {{"title": "signal title", "severity": "low|medium|high|critical", "description": "1 sentence"}}
+    ],
+    "data_quality_score": 0-100,
+    "data_quality_issues": [
+        {{"title": "issue", "description": "1 sentence"}}
+    ],
+    "coverage_score": 0-100,
+    "summary": "2-3 sentence executive overview of document health and readiness for due diligence"
+}}
+
+Be specific. If documents look clean, say so. If there are gaps, flag them.
+Output ONLY valid JSON.""", max_tokens=1500)
+
+            # Parse LLM response
+            text = llm_response
+            if text.startswith("```"):
+                text = text.split("```")[1]
+                if text.startswith("json"):
+                    text = text[4:]
+            import json as json_mod
+            parsed = json_mod.loads(text)
+
+            risk_score = parsed.get("risk_score", 0)
+            risk_level = parsed.get("risk_level", "low")
+            risk_signals = parsed.get("risk_signals", [])
+            dq_score = parsed.get("data_quality_score", 0)
+            data_quality_issues = parsed.get("data_quality_issues", [])
+            coverage_score = parsed.get("coverage_score", 0)
+            llm_summary = parsed.get("summary", "")
+
+        except Exception as e:
+            logger.warning(f"LLM document report failed: {e}")
+            # Fallback: compute scores from document status
+            risk_score = min(failed * 20 + len(types_missing) * 10, 100)
+            risk_level = "high" if risk_score > 50 else "medium" if risk_score > 25 else "low"
+            dq_score = round(indexed / max(total, 1) * 100)
+            coverage_score = round(len(doc_types_found) / max(len(all_dd_types), 1) * 100)
+            llm_summary = f"{indexed}/{total} documents indexed. {len(doc_types_found)} document types detected."
+            if failed > 0:
+                data_quality_issues.append({"title": "Failed Documents", "description": f"{failed} document(s) failed processing."})
+    else:
+        risk_score = 0
+        risk_level = "info"
+        dq_score = round(indexed / max(total, 1) * 100) if total > 0 else 0
+        coverage_score = round(len(doc_types_found) / max(len(all_dd_types), 1) * 100) if doc_types_found else 0
+        llm_summary = f"{total} document(s) uploaded, {indexed} indexed." if total > 0 else "No documents."
+
+    return {
+        "status": "ready" if indexed > 0 else "processing" if processing > 0 else "empty",
+        "documents": {
+            "total": total, "indexed": indexed, "processing": processing, "failed": failed,
+            "files": file_infos[:20],
+        },
+        "coverage": {
+            "score": coverage_score,
+            "types_found": list(doc_types_found),
+            "types_missing": types_missing[:5],
+            "summary": f"{len(doc_types_found)} of {len(all_dd_types)} DD document categories covered.",
+        },
+        "risk": {
+            "score": risk_score, "level": risk_level,
+            "signals": risk_signals[:8],
+            "summary": llm_summary,
+        },
+        "data_quality": {
+            "score": dq_score,
+            "issues": data_quality_issues[:5],
+            "summary": f"{indexed}/{total} documents successfully processed." if total > 0 else "No documents.",
+        },
+        "statistics": {
+            "total_pages": total_pages,
+            "total_chunks": chunk_count,
+            "total_size_mb": round(total_size / (1024 * 1024), 1),
+            "avg_pages_per_doc": round(total_pages / max(indexed, 1), 1),
+        },
+        "recommendations": (
+            [f"Upload missing: {', '.join(types_missing[:3])}"] if types_missing else []
+        ) + (
+            [f"Reprocess {failed} failed document(s)"] if failed > 0 else []
+        ) + (
+            ["All documents indexed and ready for analysis"] if failed == 0 and indexed == total and total > 0 else []
+        ),
+    }
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "version": "2.0.0"}

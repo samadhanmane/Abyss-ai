@@ -6,9 +6,9 @@ import {
   apiUploadDocument, apiProcessDocument, apiListDocuments, apiDeleteDocument,
   apiSubmitQuery, apiListQueries,
   apiListConversations, apiCreateConversation, apiDeleteConversation, apiListConversationQueries,
-  apiProjectStats, apiProjectInsights,
+  apiProjectStats, apiProjectInsights, apiDocumentReport,
   type Project, type DocInfo, type QueryResult, type QuerySummary, type ProjectStats, type PipelineStep,
-  type ConversationInfo, type ProjectInsights,
+  type ConversationInfo, type ProjectInsights, type DocumentReport,
 } from '@/api/client';
 
 /* ── Auth Store ─────────────────────────────────────── */
@@ -281,63 +281,66 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
     } else if (get().messages.length === 0) {
       await get().loadQueryHistory();
     }
-    // Build report from real aggregated insights
+    // Build report from document-based analysis (standalone, not query-dependent)
     const s = get().stats;
-    let insights: ProjectInsights | null = null;
+    let report: DocumentReport | null = null;
     try {
-      insights = await apiProjectInsights(p.id);
-    } catch { /* no queries yet — that's fine */ }
+      report = await apiDocumentReport(p.id);
+    } catch { /* no documents yet */ }
 
-    const i = insights;
-    const riskBreak = i?.risk.breakdown ?? { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+    const r = report;
+    const riskSignals = r?.risk.signals ?? [];
 
     const result: AnalysisResult = {
       risk: {
-        score: i?.risk.score ?? 0,
-        level: (i?.risk.level as 'low' | 'medium' | 'high') ?? 'low',
-        summary: i ? `${i.risk.total_issues} issues found across ${i.query_count} analyses` : 'No analyses run yet.',
-        categories: [
-          { label: 'Critical', value: Math.min(riskBreak.critical * 25, 100), level: riskBreak.critical > 0 ? 'high' : 'low' },
-          { label: 'High', value: Math.min(riskBreak.high * 15, 100), level: riskBreak.high > 0 ? 'high' : 'medium' },
-          { label: 'Medium', value: Math.min(riskBreak.medium * 10, 100), level: 'medium' },
-          { label: 'Low / Info', value: Math.min((riskBreak.low + riskBreak.info) * 5, 100), level: 'low' },
-        ],
+        score: r?.risk.score ?? 0,
+        level: (r?.risk.level as 'low' | 'medium' | 'high') ?? 'low',
+        summary: r?.risk.summary || 'Upload documents to generate risk assessment.',
+        categories: riskSignals.length > 0
+          ? riskSignals.slice(0, 4).map(sig => ({
+              label: sig.title,
+              value: sig.severity === 'critical' ? 90 : sig.severity === 'high' ? 70 : sig.severity === 'medium' ? 45 : 20,
+              level: (sig.severity === 'critical' || sig.severity === 'high') ? 'high' as const : sig.severity === 'medium' ? 'medium' as const : 'low' as const,
+            }))
+          : [
+              { label: 'No Signals', value: 0, level: 'low' as const },
+            ],
       },
       analytics: {
-        summary: i ? `${i.findings_count} findings, ${i.red_flags_count} red flags from ${i.query_count} analyses.` : 'Run an analysis to see results.',
+        summary: r ? `${r.documents.total} documents analyzed. ${r.coverage.types_found.length} DD categories covered.` : 'Upload documents to begin.',
         chartData: [
-          { month: 'Findings', revenue: i?.findings_count ?? 0, growth: 0 },
-          { month: 'Red Flags', revenue: i?.red_flags_count ?? 0, growth: 0 },
-          { month: 'Sources', revenue: i?.sources_referenced ?? 0, growth: 0 },
+          { month: 'Documents', revenue: r?.documents.total ?? 0, growth: 0 },
+          { month: 'Indexed', revenue: r?.documents.indexed ?? 0, growth: 0 },
+          { month: 'Pages', revenue: r?.statistics.total_pages ?? 0, growth: 0 },
         ],
         kpis: [
-          { label: 'Findings', value: String(i?.findings_count ?? 0), trend: 'neutral' },
-          { label: 'Red Flags', value: String(i?.red_flags_count ?? 0), trend: (i?.red_flags_count ?? 0) > 0 ? 'down' : 'up' },
-          { label: 'Audit Pass', value: i ? `${i.audit.rate}%` : '—', trend: (i?.audit.rate ?? 0) >= 80 ? 'up' : 'down' },
+          { label: 'Coverage', value: r ? `${r.coverage.score}%` : '0%', trend: (r?.coverage.score ?? 0) >= 60 ? 'up' : 'down' },
+          { label: 'Data Quality', value: r ? `${r.data_quality.score}%` : '0%', trend: (r?.data_quality.score ?? 0) >= 80 ? 'up' : 'down' },
+          { label: 'Risk Score', value: r ? `${r.risk.score}` : '0', trend: (r?.risk.score ?? 0) <= 30 ? 'up' : 'down' },
         ],
       },
       confidence: {
-        overall: Math.round(i?.confidence.average ?? 0),
-        summary: i ? `${i.confidence.distribution.high} high, ${i.confidence.distribution.medium} medium, ${i.confidence.distribution.low} low confidence responses.` : 'No data yet.',
-        subcategories: [
-          { label: 'High Confidence', value: i?.confidence.distribution.high ?? 0 },
-          { label: 'Medium Confidence', value: i?.confidence.distribution.medium ?? 0 },
-          { label: 'Low Confidence', value: i?.confidence.distribution.low ?? 0 },
-        ],
+        overall: r?.coverage.score ?? 0,
+        summary: r?.coverage.summary || 'No documents analyzed yet.',
+        subcategories: (r?.coverage.types_found ?? []).slice(0, 4).map(t => ({
+          label: t, value: 1,
+        })),
       },
       statistics: {
-        summary: `${s?.chunks ?? 0} chunks from ${s?.documents ?? 0} documents. ${s?.queries ?? 0} queries processed.`,
+        summary: r
+          ? `${r.statistics.total_chunks} chunks from ${r.documents.total} documents (${r.statistics.total_size_mb} MB).`
+          : 'No documents uploaded.',
         distribution: [
-          { range: 'Documents', count: s?.documents ?? 0 },
-          { range: 'Indexed', count: s?.indexed ?? 0 },
-          { range: 'Chunks', count: s?.chunks ?? 0 },
-          { range: 'Queries', count: s?.queries ?? 0 },
+          { range: 'Documents', count: r?.documents.total ?? 0 },
+          { range: 'Indexed', count: r?.documents.indexed ?? 0 },
+          { range: 'Pages', count: r?.statistics.total_pages ?? 0 },
+          { range: 'Chunks', count: r?.statistics.total_chunks ?? 0 },
         ],
         metrics: [
-          { label: 'Documents', value: s?.documents ?? 0 },
-          { label: 'Indexed', value: s?.indexed ?? 0 },
-          { label: 'Chunks', value: s?.chunks ?? 0 },
-          { label: 'Avg Completeness', value: Math.round((i?.completeness.average ?? 0) * 100) },
+          { label: 'Total Docs', value: r?.documents.total ?? 0 },
+          { label: 'Indexed', value: r?.documents.indexed ?? 0 },
+          { label: 'Total Pages', value: r?.statistics.total_pages ?? 0 },
+          { label: 'Size (MB)', value: r?.statistics.total_size_mb ?? 0 },
         ],
       },
     };

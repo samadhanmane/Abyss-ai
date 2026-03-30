@@ -332,6 +332,25 @@ export async function apiProjectInsights(projectId: string): Promise<ProjectInsi
   return request(`/stats/project/${projectId}/insights`);
 }
 
+// ── Document-based Report ────────────────────────────
+
+export interface DocumentReport {
+  status: string;
+  documents: {
+    total: number; indexed: number; processing: number; failed: number;
+    files: { name: string; status: string; pages: number | null; chunks: number }[];
+  };
+  coverage: { score: number; types_found: string[]; types_missing: string[]; summary: string };
+  risk: { score: number; level: string; signals: { title: string; severity: string; description: string }[]; summary: string };
+  data_quality: { score: number; issues: { title: string; description: string }[]; summary: string };
+  statistics: { total_pages: number; total_chunks: number; total_size_mb: number; avg_pages_per_doc: number };
+  recommendations: string[];
+}
+
+export async function apiDocumentReport(projectId: string): Promise<DocumentReport> {
+  return request(`/stats/project/${projectId}/report`);
+}
+
 // ── Pipeline tracker ──────────────────────────────────
 
 export async function apiPipelineStatus(queryId: string): Promise<PipelineStep[]> {
