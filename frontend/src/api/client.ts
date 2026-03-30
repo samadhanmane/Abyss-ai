@@ -86,6 +86,14 @@ export async function apiGetProject(id: string): Promise<Project> {
   return request(`/projects/${id}`);
 }
 
+export async function apiUpdateProject(id: string, data: { name?: string; company_name?: string; industry?: string; deal_type?: string; description?: string }): Promise<{ id: string; name: string }> {
+  return request(`/projects/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export async function apiDeleteProject(id: string): Promise<{ deleted: boolean; id: string; removed: { queries: number; documents: number; chunks: number; conversations: number } }> {
+  return request(`/projects/${id}`, { method: 'DELETE' });
+}
+
 // ── Documents ─────────────────────────────────────────
 
 export interface DocInfo {

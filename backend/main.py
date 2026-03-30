@@ -200,6 +200,101 @@ async def get_project(project_id: str, user: User = Depends(get_current_user), d
     }
 
 
+@app.put("/api/projects/{project_id}")
+async def rename_project(
+    project_id: str,
+    name: str = Body(None, embed=True),
+    company_name: str = Body(None, embed=True),
+    industry: str = Body(None, embed=True),
+    deal_type: str = Body(None, embed=True),
+    description: str = Body(None, embed=True),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(Project).where(Project.id == project_id, Project.owner_id == user.id))
+    p = result.scalar_one_or_none()
+    if not p:
+        raise HTTPException(404, "Project not found")
+    if name is not None:
+        p.name = name
+    if company_name is not None:
+        p.company_name = company_name
+    if industry is not None:
+        p.industry = industry
+    if deal_type is not None:
+        p.deal_type = deal_type
+    if description is not None:
+        p.description = description
+    await db.flush()
+    return {"id": str(p.id), "name": p.name, "company_name": p.company_name}
+
+
+@app.delete("/api/projects/{project_id}")
+async def delete_project(
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a project and ALL related data: documents, chunks, vectors, conversations, queries, pipeline steps, audit logs, and files."""
+    result = await db.execute(select(Project).where(Project.id == project_id, Project.owner_id == user.id))
+    p = result.scalar_one_or_none()
+    if not p:
+        raise HTTPException(404, "Project not found")
+
+    # 1. Delete pipeline steps for all queries in this project
+    queries_result = await db.execute(select(Query).where(Query.project_id == project_id))
+    queries = queries_result.scalars().all()
+    for q in queries:
+        steps = (await db.execute(select(PipelineStep).where(PipelineStep.query_id == q.id))).scalars().all()
+        for s in steps:
+            await db.delete(s)
+        await db.delete(q)
+
+    # 2. Delete conversations
+    convos = (await db.execute(select(Conversation).where(Conversation.project_id == project_id))).scalars().all()
+    for c in convos:
+        await db.delete(c)
+
+    # 3. Delete chunks + vectors from Pinecone
+    chunks = (await db.execute(select(Chunk).where(Chunk.project_id == project_id))).scalars().all()
+    pinecone_ids = [c.pinecone_id for c in chunks if c.pinecone_id]
+    if pinecone_ids:
+        try:
+            from backend.modules.ocr.vector_store import get_pinecone_index, _local_store
+            index = get_pinecone_index()
+            if index is not None:
+                index.delete(ids=pinecone_ids, namespace=project_id)
+            else:
+                _local_store.pop(project_id, None)
+        except Exception as e:
+            logger.warning(f"Vector cleanup failed (non-fatal): {e}")
+    for c in chunks:
+        await db.delete(c)
+
+    # 4. Delete documents + files from storage
+    docs = (await db.execute(select(Document).where(Document.project_id == project_id))).scalars().all()
+    for d in docs:
+        try:
+            await asyncio.to_thread(delete_file, d.file_path)
+        except Exception:
+            pass
+        await db.delete(d)
+
+    # 5. Delete audit logs
+    audit_logs = (await db.execute(select(AuditLog).where(AuditLog.project_id == project_id))).scalars().all()
+    for a in audit_logs:
+        await db.delete(a)
+
+    # 6. Delete the project itself
+    await db.delete(p)
+    await db.flush()
+
+    return {
+        "deleted": True, "id": project_id,
+        "removed": {"queries": len(queries), "documents": len(docs), "chunks": len(chunks), "conversations": len(convos)},
+    }
+
+
 # ══════════════════════════════════════════════════════
 # DOCUMENT ROUTES
 # ══════════════════════════════════════════════════════
