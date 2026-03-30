@@ -30,6 +30,9 @@ function AppInner() {
 
   useEffect(() => {
     if (isAuthenticated) loadUser();
+    // Restore saved theme
+    const saved = localStorage.getItem('aidd_theme');
+    if (saved === 'light') document.documentElement.setAttribute('data-theme', 'light');
   }, []);
 
   if (showSplash) return <SplashScreen onComplete={handleSplashDone} />;

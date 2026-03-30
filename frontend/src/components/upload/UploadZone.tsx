@@ -1,15 +1,26 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useAnalysisStore } from '@/store/analysisStore';
 import HUDFrame from '@/components/ui/HUDFrame';
 
+const MAX_FILE_MB = 100;
+
 export default function UploadZone() {
   const addRealFiles = useAnalysisStore((s) => s.addRealFiles);
+  const [sizeWarning, setSizeWarning] = useState<string | null>(null);
 
   const onDrop = useCallback(
     (accepted: File[]) => {
-      addRealFiles(accepted);
+      const large = accepted.filter(f => f.size > MAX_FILE_MB * 1024 * 1024);
+      const ok = accepted.filter(f => f.size <= MAX_FILE_MB * 1024 * 1024);
+
+      if (large.length > 0) {
+        const names = large.map(f => `${f.name} (${(f.size / 1024 / 1024).toFixed(1)}MB)`).join(', ');
+        setSizeWarning(`Files too large (max ${MAX_FILE_MB}MB): ${names}`);
+        setTimeout(() => setSizeWarning(null), 6000);
+      }
+      if (ok.length > 0) addRealFiles(ok);
     },
     [addRealFiles],
   );
@@ -96,6 +107,27 @@ export default function UploadZone() {
       >
         Browse Files
       </button>
+
+      {/* Large file warning popup */}
+      <AnimatePresence>
+        {sizeWarning && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="absolute -bottom-16 left-1/2 -translate-x-1/2 w-max max-w-[90%] z-20"
+          >
+            <div
+              className="glass rounded-xl px-5 py-3 text-[12px] font-medium flex items-center gap-2"
+              style={{ background: 'rgba(220,80,60,0.15)', border: '1px solid rgba(220,80,60,0.35)', color: '#FF6B6B' }}
+            >
+              <span style={{ fontSize: 16 }}>&#9888;</span>
+              {sizeWarning}
+              <button onClick={() => setSizeWarning(null)} className="ml-2 opacity-60 hover:opacity-100">&times;</button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
