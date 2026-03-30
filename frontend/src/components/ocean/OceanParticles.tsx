@@ -10,7 +10,6 @@ export function OceanParticles() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Flat arrays for performance — no per-frame object allocation
     const COUNT = 350;
     let xs: Float32Array, ys: Float32Array, sizes: Float32Array;
     let opacities: Float32Array, speedXs: Float32Array, speedYs: Float32Array;
@@ -30,10 +29,16 @@ export function OceanParticles() {
       phases = new Float32Array(COUNT);
 
       for (let i = 0; i < COUNT; i++) {
-        xs[i] = Math.random() * W;              // uniform across full width
+        xs[i] = Math.random() * W;
         ys[i] = Math.random() * H;
-        sizes[i] = Math.random() < 0.08 ? 2.2 + Math.random() * 1.5 : 0.6 + Math.random() * 1.0;
-        opacities[i] = 0.2 + Math.random() * 0.5; // all white, just varying opacity
+
+        const isBig = Math.random() < 0.08;
+        sizes[i] = isBig ? 1.8 + Math.random() * 1.0 : 0.5 + Math.random() * 0.8;
+
+        // KEY FIX: bigger particles get HIGHER opacity so they never look dark
+        // Small particles: 0.3–0.7, Big particles: 0.6–0.9
+        opacities[i] = isBig ? 0.6 + Math.random() * 0.3 : 0.3 + Math.random() * 0.4;
+
         speedXs[i] = (Math.random() - 0.5) * 0.08;
         speedYs[i] = -0.05 - Math.random() * 0.15;
         drifts[i] = (Math.random() - 0.5) * 0.25;
@@ -63,8 +68,8 @@ export function OceanParticles() {
         if (xs[i] < 0) xs[i] = W;
         if (xs[i] > W) xs[i] = 0;
 
-        // Gentle fade: brighter near top, slightly dimmer at bottom — no left bias
-        const vertFade = 1 - (ys[i] / H) * 0.3;
+        // Gentle vertical fade — floor at 0.35 so nothing ever looks dark
+        const vertFade = Math.max(0.35, 1 - (ys[i] / H) * 0.3);
         ctx.globalAlpha = opacities[i] * vertFade;
         ctx.beginPath();
         ctx.arc(xs[i], ys[i], sizes[i], 0, Math.PI * 2);
