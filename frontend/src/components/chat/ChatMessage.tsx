@@ -49,12 +49,7 @@ export default function ChatMessage({ message }: Props) {
 
   /* ── Assistant message ── */
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: [0.34, 1.56, 0.64, 1] }}
-      className="w-full"
-    >
+    <div>
       {/* Summary bubble */}
       <div className="glass rounded-[4px_18px_18px_18px] mb-3" style={{ padding: '13px 17px', maxWidth: '74%' }}>
         <p style={{ fontFamily: 'DM Sans', fontWeight: 400, fontSize: 14, color: 'var(--text-mid)', lineHeight: 1.65 }}>
@@ -80,8 +75,7 @@ export default function ChatMessage({ message }: Props) {
         )}
       </div>
 
-      {/* Inline chart — pure SVG, no Recharts */}
-      {message.graphType && <InlineGraph graphType={message.graphType} graphData={message.graphData} />}
+      {/* Graph disabled for debugging */}
 
       {/* Structured answer — collapsed by default, toggle to expand */}
       {hasStructured && !sa.needs_more_data && (
@@ -150,6 +144,6 @@ export default function ChatMessage({ message }: Props) {
       {hasStructured && sa.needs_more_data && sa.data_coverage && (
         <StructuredAnswerView data={sa} />
       )}
-    </motion.div>
+    </div>
   );
 }
