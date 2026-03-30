@@ -6,7 +6,6 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/store/analysisStore";
 import SplashScreen from "@/components/SplashScreen";
-import CustomCursor from "@/components/ui/CustomCursor";
 import OceanBackground from "@/components/ocean/OceanBackground";
 import UploadPage from "./pages/UploadPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -58,7 +57,6 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <CustomCursor />
       <AppInner />
     </TooltipProvider>
   </QueryClientProvider>

@@ -82,7 +82,7 @@ export function OceanParticles() {
       animFrameRef.current = requestAnimationFrame(draw);
     };
 
-    ctx.fillStyle = 'rgba(255,255,255,1)';
+    ctx.fillStyle = 'rgba(200,240,248,1)';
     resize();
     window.addEventListener('resize', resize);
     animFrameRef.current = requestAnimationFrame(draw);
