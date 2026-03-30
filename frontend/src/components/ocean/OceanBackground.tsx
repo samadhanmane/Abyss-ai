@@ -3,6 +3,8 @@ import { DepthGradient } from './DepthGradient';
 import { SurfaceGlow } from './SurfaceGlow';
 import { GodRays } from './GodRays';
 import { OceanParticles } from './OceanParticles';
+import LightRays from './LightRays';
+import Particles from './Particles';
 
 const OceanBackground = memo(function OceanBackground() {
   return (
@@ -13,8 +15,10 @@ const OceanBackground = memo(function OceanBackground() {
     >
       <DepthGradient />
       <SurfaceGlow />
+      <LightRays />
       <GodRays />
       <OceanParticles />
+      <Particles />
 
       {/* Layer 6: Depth vignette */}
       <div

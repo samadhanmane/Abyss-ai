@@ -1,56 +1,51 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { motion } from 'framer-motion';
-
-interface CanvasParticle {
-  x: number;
-  y: number;
-  size: number;
-  opacity: number;
-  speedX: number;
-  speedY: number;
-  drift: number;
-  driftSpeed: number;
-  phase: number;
-}
+import { useEffect, useRef } from 'react';
 
 export function OceanParticles() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameRef = useRef<number>(0);
-  const particlesRef = useRef<CanvasParticle[]>([]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return undefined;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return undefined;
+    if (!ctx) return;
 
-    const initParticles = () => {
+    // Flat arrays for performance — no per-frame object allocation
+    const COUNT = 350;
+    let xs: Float32Array, ys: Float32Array, sizes: Float32Array;
+    let opacities: Float32Array, speedXs: Float32Array, speedYs: Float32Array;
+    let drifts: Float32Array, driftSpeeds: Float32Array, phases: Float32Array;
+
+    const init = () => {
       const W = canvas.width;
       const H = canvas.height;
-      particlesRef.current = Array.from({ length: 900 }, () => {
-        const x = Math.random() * W;
-        const y = Math.random() * H;
-        const isLitZone = x < W * 0.55 && y < H * 0.75;
-        const baseOpacity = isLitZone ? 0.15 + Math.random() * 0.65 : 0.02 + Math.random() * 0.15;
+      xs = new Float32Array(COUNT);
+      ys = new Float32Array(COUNT);
+      sizes = new Float32Array(COUNT);
+      opacities = new Float32Array(COUNT);
+      speedXs = new Float32Array(COUNT);
+      speedYs = new Float32Array(COUNT);
+      drifts = new Float32Array(COUNT);
+      driftSpeeds = new Float32Array(COUNT);
+      phases = new Float32Array(COUNT);
 
-        return {
-          x,
-          y,
-          size: Math.random() < 0.08 ? 2.5 + Math.random() * 1.5 : 0.5 + Math.random(),
-          opacity: baseOpacity,
-          speedX: (Math.random() - 0.5) * 0.08,
-          speedY: -0.05 - Math.random() * 0.15,
-          drift: (Math.random() - 0.5) * 0.3,
-          driftSpeed: 0.002 + Math.random() * 0.004,
-          phase: Math.random() * Math.PI * 2,
-        };
-      });
+      for (let i = 0; i < COUNT; i++) {
+        xs[i] = Math.random() * W;              // uniform across full width
+        ys[i] = Math.random() * H;
+        sizes[i] = Math.random() < 0.08 ? 2.2 + Math.random() * 1.5 : 0.6 + Math.random() * 1.0;
+        opacities[i] = 0.2 + Math.random() * 0.5; // all white, just varying opacity
+        speedXs[i] = (Math.random() - 0.5) * 0.08;
+        speedYs[i] = -0.05 - Math.random() * 0.15;
+        drifts[i] = (Math.random() - 0.5) * 0.25;
+        driftSpeeds[i] = 0.002 + Math.random() * 0.004;
+        phases[i] = Math.random() * Math.PI * 2;
+      }
     };
 
     const resize = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
-      initParticles();
+      init();
     };
 
     let time = 0;
@@ -60,104 +55,40 @@ export function OceanParticles() {
       ctx.clearRect(0, 0, W, H);
       time += 0.016;
 
-      particlesRef.current.forEach((p) => {
-        p.x += p.speedX + Math.sin(time * p.driftSpeed + p.phase) * p.drift;
-        p.y += p.speedY;
+      for (let i = 0; i < COUNT; i++) {
+        xs[i] += speedXs[i] + Math.sin(time * driftSpeeds[i] + phases[i]) * drifts[i];
+        ys[i] += speedYs[i];
 
-        if (p.y < -5) {
-          p.y = H + 5;
-          p.x = Math.random() * W;
-        }
-        if (p.x < 0) p.x = W;
-        if (p.x > W) p.x = 0;
+        if (ys[i] < -5) { ys[i] = H + 5; xs[i] = Math.random() * W; }
+        if (xs[i] < 0) xs[i] = W;
+        if (xs[i] > W) xs[i] = 0;
 
-        const litFactor = Math.max(0, 1 - (p.x / W) * 1.6);
-        const displayOpacity = p.opacity * (0.3 + litFactor * 0.7);
-
+        // Gentle fade: brighter near top, slightly dimmer at bottom — no left bias
+        const vertFade = 1 - (ys[i] / H) * 0.3;
+        ctx.globalAlpha = opacities[i] * vertFade;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255,255,255,${displayOpacity})`;
+        ctx.arc(xs[i], ys[i], sizes[i], 0, Math.PI * 2);
         ctx.fill();
-      });
-
-      animFrameRef.current = window.requestAnimationFrame(draw);
+      }
+      ctx.globalAlpha = 1;
+      animFrameRef.current = requestAnimationFrame(draw);
     };
 
+    ctx.fillStyle = '#FFFFFF';
     resize();
     window.addEventListener('resize', resize);
-    animFrameRef.current = window.requestAnimationFrame(draw);
+    animFrameRef.current = requestAnimationFrame(draw);
 
     return () => {
       window.removeEventListener('resize', resize);
-      window.cancelAnimationFrame(animFrameRef.current);
+      cancelAnimationFrame(animFrameRef.current);
     };
   }, []);
 
-  const heroParticles = useMemo(
-    () =>
-      Array.from({ length: 30 }, (_, i) => ({
-        id: i,
-        x: Math.random() < 0.65 ? Math.random() * 55 : 55 + Math.random() * 45,
-        startY: 85 + Math.random() * 20,
-        size: 1.5 + Math.random() * 3,
-        opacity: Math.random() < 0.65 ? 0.4 + Math.random() * 0.5 : 0.05 + Math.random() * 0.15,
-        duration: 14 + Math.random() * 20,
-        delay: Math.random() * 20,
-        xDrift: (Math.random() - 0.5) * 6,
-      })),
-    [],
-  );
-
   return (
-    <>
-      <canvas
-        ref={canvasRef}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          zIndex: 4,
-          pointerEvents: 'none',
-        }}
-      />
-
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          zIndex: 5,
-          pointerEvents: 'none',
-          overflow: 'hidden',
-        }}
-      >
-        {heroParticles.map((p) => (
-          <motion.div
-            key={p.id}
-            style={{
-              position: 'absolute',
-              left: `${p.x}%`,
-              width: `${p.size}px`,
-              height: `${p.size}px`,
-              borderRadius: '50%',
-              background: '#FFFFFF',
-              boxShadow: p.size > 3 ? `0 0 ${p.size * 2}px rgba(255,255,255,0.8)` : 'none',
-            }}
-            initial={{ y: `${p.startY}vh`, x: 0, opacity: 0 }}
-            animate={{
-              y: [`${p.startY}vh`, `${p.startY - 30}vh`, `${p.startY - 70}vh`, `${p.startY - 105}vh`],
-              x: [0, p.xDrift * 3, -p.xDrift, p.xDrift * 5],
-              opacity: [0, p.opacity, p.opacity * 0.7, 0],
-            }}
-            transition={{
-              duration: p.duration,
-              delay: p.delay,
-              repeat: Infinity,
-              ease: 'linear',
-              times: [0, 0.15, 0.7, 1],
-            }}
-          />
-        ))}
-      </div>
-    </>
+    <canvas
+      ref={canvasRef}
+      style={{ position: 'absolute', inset: 0, zIndex: 4, pointerEvents: 'none' }}
+    />
   );
 }
-

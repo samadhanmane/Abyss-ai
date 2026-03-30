@@ -57,7 +57,7 @@ body {
   color: var(--text-bright);
   font-family: 'DM Sans', sans-serif;
   overflow-x: hidden;
-  cursor: none;
+
 }
 
 /* Prevent browser autofill from painting white inputs */
@@ -316,4 +316,27 @@ body:has(button:hover, a:hover, [role=button]:hover) #cursor-ring {
 .hud-frame::after {
   bottom: 8px; right: 8px;
   border-width: 0 1px 1px 0;
+}
+
+/* ---- CSS PARTICLE ANIMATIONS (replaces framer-motion) ---- */
+@keyframes float-up {
+  0%   { transform: translate3d(0, 105vh, 0); opacity: 0; }
+  5%   { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { transform: translate3d(var(--drift, 0), -8vh, 0); opacity: 0; }
+}
+.css-particle {
+  animation: float-up linear infinite;
+  will-change: transform;
+}
+
+@keyframes god-ray-pulse {
+  0%, 100% { opacity: 1; }
+  30%      { opacity: 0.5; }
+  60%      { opacity: 0.85; }
+  80%      { opacity: 0.45; }
+}
+.god-ray {
+  animation: god-ray-pulse 8.2s ease-in-out infinite;
+  will-change: opacity;
 }
