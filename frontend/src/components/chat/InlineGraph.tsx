@@ -60,17 +60,25 @@ export default function InlineGraph({ graphType, graphData }: Props) {
   const metrics = sa?.metrics || [];
   const confidence = sa?.confidence ?? 0;
 
+  const hasChart = (graphType === 'bar' || graphType === 'line') && data.length > 0;
+  const hasRing = graphType === 'ring';
+  const hasGauge = graphType === 'gauge';
+  if (!hasChart && !hasRing && !hasGauge && metrics.length === 0 && !(sa?.findings?.length) && !(sa?.data_coverage)) {
+    return null;
+  }
+
   return (
     <motion.div
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: 'auto', opacity: 1 }}
-      transition={{ duration: 0.38, ease: 'easeOut' }}
-      className="rounded-xl overflow-hidden mt-2"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.3 }}
+      className="rounded-xl mt-2"
     >
       {/* Area/Line chart for findings or metrics */}
-      {(graphType === 'bar' || graphType === 'line') && data.length > 0 && (
-        <div className="glass rounded-[14px] p-3" style={{ border: '1px solid var(--glass-border)' }}>
-          <ResponsiveContainer width="100%" height={180}>
+      {hasChart && (
+        <div className="glass rounded-[14px] p-3" style={{ border: '1px solid var(--glass-border)', maxWidth: '100%', overflow: 'hidden' }}>
+          <div style={{ width: '100%', height: 180 }}>
+          <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 8, right: 12, left: -10, bottom: 4 }}>
               <defs>
                 <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -110,6 +118,7 @@ export default function InlineGraph({ graphType, graphData }: Props) {
               />
             </AreaChart>
           </ResponsiveContainer>
+          </div>
         </div>
       )}
 

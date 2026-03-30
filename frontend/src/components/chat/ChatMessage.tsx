@@ -78,10 +78,8 @@ export default function ChatMessage({ message }: Props) {
       {/* Full structured answer */}
       {hasStructured && !sa.needs_more_data && (
         <div className="space-y-3">
-          {/* Inline chart when graph type is set */}
-          {message.graphType && (
-            <InlineGraph graphType={message.graphType} graphData={message.graphData} />
-          )}
+          {/* Inline chart — only when user explicitly asked for one */}
+          {message.graphType && <InlineGraph graphType={message.graphType} graphData={message.graphData} />}
           <StructuredAnswerView data={sa} />
 
           {/* Toggle buttons */}
