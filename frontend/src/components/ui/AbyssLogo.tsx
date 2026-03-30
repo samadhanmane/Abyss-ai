@@ -15,7 +15,7 @@ export default function AbyssLogo({ size = 'md', showText = true }: Props) {
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: s.gap }}>
       <img
-        src="/logo.svg"
+        src="/logo.png"
         alt="ABYSS"
         width={s.img}
         height={s.img}
