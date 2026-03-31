@@ -276,37 +276,37 @@ export default function TopBar({ className = '', chatRef }: Props) {
   return (
     <>
     <header
-      className={`glass-deep sticky top-0 z-30 h-14 px-6 flex items-center justify-between ${className}`}
-      style={{ borderBottom: '1px solid var(--glass-border-soft)' }}
+      className={`glass-deep sticky top-0 z-30 px-3 md:px-6 flex items-center justify-between ${className}`}
+      style={{ borderBottom: '1px solid var(--glass-border-soft)', minHeight: 48 }}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 min-w-0">
         <span
-          className="font-display font-medium text-base text-doc-text"
+          className="font-display font-medium text-sm md:text-base text-doc-text shrink-0"
           style={{ fontFamily: 'DM Sans', fontWeight: 400, color: 'var(--text-bright)' }}
         >
           Analysis
         </span>
         {stats && (
-          <span className="text-[11px] text-doc-text-muted">
+          <span className="text-[10px] md:text-[11px] text-doc-text-muted hidden sm:inline truncate">
             {stats.documents} docs · {stats.chunks} chunks · {stats.queries} queries
           </span>
         )}
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1.5 md:gap-3 shrink-0">
         {/* Theme toggle */}
         <button
           type="button"
           onClick={toggleTheme}
-          className="glass pressable rounded-full w-9 h-9 flex items-center justify-center hover:bg-[rgba(0,180,216,0.10)]"
+          className="glass pressable rounded-full w-8 h-8 md:w-9 md:h-9 flex items-center justify-center hover:bg-[rgba(0,180,216,0.10)]"
           title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {theme === 'dark' ? (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-mid)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-mid)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
             </svg>
           ) : (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-mid)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-mid)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
             </svg>
           )}
@@ -314,26 +314,28 @@ export default function TopBar({ className = '', chatRef }: Props) {
 
         <button
           type="button"
-          className="glass pressable rounded-full px-5 py-[7px] text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)]"
+          className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)]"
           onClick={() => navigate('/role')}
         >
-          {user?.role?.replace(/_/g, ' ')}
+          <span className="hidden sm:inline">{user?.role?.replace(/_/g, ' ')}</span>
+          <span className="sm:hidden">{user?.role?.replace(/_/g, ' ').split(' ').map(w => w[0]).join('')}</span>
         </button>
 
         {/* PDF Export */}
         <button
           type="button"
-          className="glass pressable rounded-full px-5 py-[7px] text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)]"
+          className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)]"
           onClick={() => setShowExportModal(true)}
           disabled={messages.length === 0}
           style={{ opacity: messages.length === 0 ? 0.4 : 1 }}
         >
-          Export PDF
+          <span className="hidden sm:inline">Export PDF</span>
+          <span className="sm:hidden">PDF</span>
         </button>
 
         <div className="relative">
           <div
-            className="w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-medium cursor-pointer"
+            className="w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center text-[11px] md:text-[13px] font-medium cursor-pointer"
             style={{
               background: 'rgba(0,180,216,0.14)',
               border: '1px solid rgba(0,180,216,0.25)',

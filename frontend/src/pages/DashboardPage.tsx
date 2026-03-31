@@ -75,7 +75,7 @@ export default function DashboardPage() {
 
         <div className="relative z-10 ml-0 lg:ml-[230px]">
           <TopBar />
-          <main style={{ padding: 28 }}>
+          <main className="p-3 md:p-7">
             <div className="max-w-5xl mx-auto">
               <ReportSection />
               {pipelineSteps.length > 0 && <PipelineTracker steps={pipelineSteps} query={currentQuery} />}
