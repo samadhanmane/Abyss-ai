@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import ReactMarkdown from 'react-markdown';
 import type { ChatMessage as ChatMessageType } from '@/types/analysis';
 import type { StructuredAnswer as SA } from '@/api/client';
 import StructuredAnswerView from './StructuredAnswer';
@@ -14,6 +15,14 @@ export default function ChatMessage({ message }: Props) {
   const hasFindings = !isUser && sa && ((sa.findings?.length ?? 0) > 0 || (sa.red_flags?.length ?? 0) > 0);
   const [showDetails, setShowDetails] = useState(true);
   const [showRaw, setShowRaw] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = useCallback(() => {
+    navigator.clipboard.writeText(message.text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  }, [message.text]);
 
   if (isUser) {
     return (
@@ -37,11 +46,58 @@ export default function ChatMessage({ message }: Props) {
 
   return (
     <div>
-      {/* Summary */}
-      <div className="glass rounded-[4px_18px_18px_18px] mb-3" style={{ padding: '13px 17px', maxWidth: '74%' }}>
-        <p style={{ fontFamily: 'DM Sans', fontWeight: 400, fontSize: 14, color: 'var(--text-mid)', lineHeight: 1.65 }}>
-          {message.text}
-        </p>
+      {/* Summary with markdown + copy button */}
+      <div className="glass rounded-[4px_18px_18px_18px] mb-3 group/msg relative" style={{ padding: '13px 17px', maxWidth: '74%' }}>
+        <div className="prose-chat">
+          <ReactMarkdown
+            components={{
+              p: ({ children }) => <p style={{ fontFamily: 'DM Sans', fontWeight: 400, fontSize: 14, color: 'var(--text-mid)', lineHeight: 1.65, margin: '4px 0' }}>{children}</p>,
+              strong: ({ children }) => <strong style={{ color: 'var(--text-bright)', fontWeight: 600 }}>{children}</strong>,
+              em: ({ children }) => <em style={{ color: 'var(--text-deep)' }}>{children}</em>,
+              ul: ({ children }) => <ul style={{ paddingLeft: 18, margin: '6px 0' }}>{children}</ul>,
+              ol: ({ children }) => <ol style={{ paddingLeft: 18, margin: '6px 0' }}>{children}</ol>,
+              li: ({ children }) => <li style={{ fontSize: 13, color: 'var(--text-mid)', lineHeight: 1.6, marginBottom: 2 }}>{children}</li>,
+              h1: ({ children }) => <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-bright)', margin: '8px 0 4px' }}>{children}</h3>,
+              h2: ({ children }) => <h4 style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-bright)', margin: '8px 0 4px' }}>{children}</h4>,
+              h3: ({ children }) => <h5 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-bright)', margin: '6px 0 3px' }}>{children}</h5>,
+              code: ({ children, className }) => {
+                const isBlock = className?.includes('language-');
+                if (isBlock) {
+                  return (
+                    <pre className="glass rounded-lg p-3 my-2 overflow-x-auto" style={{ fontSize: 12, color: 'var(--text-deep)', fontFamily: 'JetBrains Mono, monospace' }}>
+                      <code>{children}</code>
+                    </pre>
+                  );
+                }
+                return <code style={{ background: 'rgba(0,180,216,0.10)', padding: '1px 5px', borderRadius: 4, fontSize: 12, color: 'var(--glow)', fontFamily: 'JetBrains Mono, monospace' }}>{children}</code>;
+              },
+              blockquote: ({ children }) => (
+                <blockquote style={{ borderLeft: '3px solid var(--glow)', paddingLeft: 12, margin: '8px 0', opacity: 0.8 }}>{children}</blockquote>
+              ),
+            }}
+          >
+            {message.text}
+          </ReactMarkdown>
+        </div>
+
+        {/* Copy button */}
+        <button
+          onClick={handleCopy}
+          className="absolute top-2 right-2 opacity-0 group-hover/msg:opacity-100 transition-opacity pressable rounded-md p-1"
+          style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid var(--glass-border)' }}
+          title="Copy response"
+        >
+          {copied ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-abyss)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+            </svg>
+          )}
+        </button>
+
         {sa?.needs_more_data && (
           <div className="mt-3 rounded-[12px] px-3.5 py-2.5 text-[12px] flex items-start gap-2"
             style={{ background: 'rgba(0,78,106,0.25)', border: '1px solid rgba(0,180,216,0.15)', color: 'var(--text-mid)' }}>
@@ -79,14 +135,21 @@ export default function ChatMessage({ message }: Props) {
         </div>
       )}
 
-      {/* Confidence + coverage mini bar */}
+      {/* Confidence bar with tooltip */}
       {sa?.confidence != null && sa.confidence > 0 && (
-        <div className="flex items-center gap-3 mb-2 max-w-[74%]">
-          <span className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Confidence</span>
+        <div className="flex items-center gap-3 mb-2 max-w-[74%] group/conf relative">
+          <span className="text-[10px] cursor-help" style={{ color: 'var(--text-abyss)' }}>Confidence</span>
           <div className="flex-1 h-[3px] rounded-full" style={{ background: 'rgba(0,180,216,0.12)', maxWidth: 120 }}>
             <div className="h-full rounded-full" style={{ width: `${sa.confidence}%`, background: sa.confidence > 70 ? 'var(--glow)' : '#ff6b6b' }} />
           </div>
           <span className="text-[10px] font-mono" style={{ color: 'var(--text-mid)' }}>{sa.confidence}%</span>
+          {/* Tooltip */}
+          <div className="absolute bottom-full left-0 mb-1 hidden group-hover/conf:block z-50">
+            <div className="glass-deep rounded-lg px-3 py-2 text-[10px] w-[220px]"
+              style={{ border: '1px solid var(--glass-border)', color: 'var(--text-mid)', boxShadow: 'var(--shadow-deep)' }}>
+              How confident the AI is in this answer based on the quality and relevance of source documents found. Above 70% = high confidence.
+            </div>
+          </div>
         </div>
       )}
 
