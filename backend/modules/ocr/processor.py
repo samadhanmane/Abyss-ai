@@ -179,11 +179,7 @@ def _extract_docx(filepath: str) -> dict:
                 paragraphs.append(" | ".join(cells))
 
     full_text = "\n".join(paragraphs)
-    return {
-        "full_text": full_text,
-        "pages": [{"page_num": 1, "text": full_text, "method": "python-docx"}],
-        "page_count": 1,
-    }
+    return _split_into_virtual_pages(full_text, "python-docx")
 
 
 def _extract_tabular(filepath: str, ext: str) -> dict:
@@ -203,11 +199,7 @@ def _extract_tabular(filepath: str, ext: str) -> dict:
         text += f"Rows: {len(df)}\n\n"
         text += df.to_string(index=False, max_rows=200)
 
-        return {
-            "full_text": text,
-            "pages": [{"page_num": 1, "text": text, "method": "pandas"}],
-            "page_count": 1,
-        }
+        return _split_into_virtual_pages(text, "pandas")
     except Exception as e:
         return {
             "full_text": f"[Failed to read: {e}]",
@@ -216,16 +208,35 @@ def _extract_tabular(filepath: str, ext: str) -> dict:
         }
 
 
+def _split_into_virtual_pages(text: str, method: str, lines_per_page: int = 60) -> dict:
+    """Split long text into virtual pages (~60 lines each) for better citation precision."""
+    lines = text.splitlines()
+    if len(lines) <= lines_per_page:
+        return {
+            "full_text": text,
+            "pages": [{"page_num": 1, "text": text, "method": method}],
+            "page_count": 1,
+        }
+
+    pages = []
+    for i in range(0, len(lines), lines_per_page):
+        chunk = "\n".join(lines[i:i + lines_per_page])
+        if chunk.strip():
+            pages.append({"page_num": len(pages) + 1, "text": chunk, "method": method})
+
+    return {
+        "full_text": text,
+        "pages": pages,
+        "page_count": len(pages),
+    }
+
+
 def _extract_plaintext(filepath: str) -> dict:
     """Fallback for text files."""
     try:
         with open(filepath, "r", encoding="utf-8", errors="replace") as f:
             text = f.read()
-        return {
-            "full_text": text,
-            "pages": [{"page_num": 1, "text": text, "method": "plaintext"}],
-            "page_count": 1,
-        }
+        return _split_into_virtual_pages(text, "plaintext")
     except Exception as e:
         return {
             "full_text": f"[Read error: {e}]",
