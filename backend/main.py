@@ -356,13 +356,13 @@ async def fmp_search(query: str, user: User = Depends(get_current_user)):
     try:
         async with hx.AsyncClient(timeout=10) as client:
             resp = await client.get(
-                f"https://financialmodelingprep.com/api/v3/search",
+                f"https://financialmodelingprep.com/stable/search-name",
                 params={"query": query, "limit": 8, "apikey": settings.FMP_API_KEY},
             )
             resp.raise_for_status()
             results = resp.json()
         return [
-            {"symbol": r.get("symbol", ""), "name": r.get("name", ""), "currency": r.get("currency", ""), "exchange": r.get("stockExchange", "")}
+            {"symbol": r.get("symbol", ""), "name": r.get("name", ""), "currency": r.get("currency", ""), "exchange": r.get("exchange", "")}
             for r in results[:8]
         ]
     except Exception as e:
@@ -393,12 +393,12 @@ async def fmp_import(
     async with hx.AsyncClient(timeout=15) as client:
         # Fetch multiple financial endpoints
         endpoints = {
-            "Profile": f"https://financialmodelingprep.com/api/v3/profile/{symbol}?apikey={key}",
-            "Income Statement": f"https://financialmodelingprep.com/api/v3/income-statement/{symbol}?limit=5&apikey={key}",
-            "Balance Sheet": f"https://financialmodelingprep.com/api/v3/balance-sheet-statement/{symbol}?limit=5&apikey={key}",
-            "Cash Flow": f"https://financialmodelingprep.com/api/v3/cash-flow-statement/{symbol}?limit=5&apikey={key}",
-            "Key Metrics": f"https://financialmodelingprep.com/api/v3/key-metrics/{symbol}?limit=5&apikey={key}",
-            "Ratios": f"https://financialmodelingprep.com/api/v3/ratios/{symbol}?limit=5&apikey={key}",
+            "Profile": f"https://financialmodelingprep.com/stable/profile?symbol={symbol}&apikey={key}",
+            "Income Statement": f"https://financialmodelingprep.com/stable/income-statement?symbol={symbol}&period=annual&limit=5&apikey={key}",
+            "Balance Sheet": f"https://financialmodelingprep.com/stable/balance-sheet-statement?symbol={symbol}&period=annual&limit=5&apikey={key}",
+            "Cash Flow": f"https://financialmodelingprep.com/stable/cash-flow-statement?symbol={symbol}&period=annual&limit=5&apikey={key}",
+            "Key Metrics": f"https://financialmodelingprep.com/stable/key-metrics?symbol={symbol}&period=annual&limit=5&apikey={key}",
+            "Ratios": f"https://financialmodelingprep.com/stable/ratios?symbol={symbol}&period=annual&limit=5&apikey={key}",
         }
 
         for name, url in endpoints.items():
