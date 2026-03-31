@@ -23,6 +23,9 @@ python-docx==1.1.2
 openpyxl==3.1.5
 pandas==2.2.3
 
+# Auth
+google-auth>=2.0.0
+
 # Cloud Storage & Cache
 supabase>=2.0.0
 upstash-redis>=1.0.0

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { UploadedFile, ChatMessage, AnalysisResult } from '@/types/analysis';
 import {
-  apiLogin, apiRegister, apiMe, apiUpdateRole,
+  apiLogin, apiRegister, apiGoogleAuth, apiMe, apiUpdateRole,
   apiListProjects, apiCreateProject,
   apiUploadDocument, apiProcessDocument, apiListDocuments, apiDeleteDocument,
   apiSubmitQuery, apiListQueries,
@@ -18,6 +18,7 @@ interface AuthStore {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
+  googleLogin: (googleToken: string) => Promise<void>;
   updateRole: (role: string) => Promise<void>;
   loadUser: () => Promise<void>;
   logout: () => void;
@@ -46,6 +47,11 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
   register: async (name, email, password) => {
     const r = await apiRegister(name, email, password);
+    localStorage.setItem('aidd_token', r.token);
+    set({ user: r.user, isAuthenticated: true });
+  },
+  googleLogin: async (googleToken) => {
+    const r = await apiGoogleAuth(googleToken);
     localStorage.setItem('aidd_token', r.token);
     set({ user: r.user, isAuthenticated: true });
   },

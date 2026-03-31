@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import GoogleSignInButton from '@/components/ui/GoogleSignInButton';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -207,20 +208,7 @@ export default function SignInPage() {
             </div>
 
             {/* Google */}
-            <button
-              type="button"
-              className="glass pressable w-full rounded-xl py-2.5 flex items-center justify-center gap-2.5
-                text-sm font-medium hover:bg-[rgba(0,180,216,0.12)]"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              <svg width="17" height="17" viewBox="0 0 48 48" fill="none">
-                <path d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6-6C34.6 5.1 29.6 3 24 3 12.4 3 3 12.4 3 24s9.4 21 21 21c10.5 0 20-7.6 20-21 0-1.3-.2-2.7-.5-4z" fill="var(--glow)"/>
-                <path d="M6.3 14.7l7 5.1C15 16.1 19.1 13 24 13c3.1 0 5.9 1.1 8.1 2.9l6-6C34.6 5.1 29.6 3 24 3 16.3 3 9.7 7.9 6.3 14.7z" fill="rgba(0,212,255,0.85)"/>
-                <path d="M24 45c5.5 0 10.5-1.9 14.4-5.1l-6.6-5.6C29.8 35.9 27 37 24 37c-6.1 0-10.7-3.9-11.8-9.3L5.1 33.2C8.5 40.2 15.6 45 24 45z" fill="rgba(72,202,228,0.85)"/>
-                <path d="M44.5 20H24v8.5h11.8c-.9 3-2.9 5.5-5.4 7.2l6.6 5.6C41.5 37.7 45 31.3 45 24c0-1.3-.2-2.7-.5-4z" fill="rgba(0,180,216,0.85)"/>
-              </svg>
-              Continue with Google
-            </button>
+            <GoogleSignInButton />
 
             {/* Footer link */}
             <p className="mt-6 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>

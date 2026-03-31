@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     UPSTASH_REDIS_REST_URL: str = ""
     UPSTASH_REDIS_REST_TOKEN: str = ""
 
+    # Google OAuth
+    GOOGLE_CLIENT_ID: str = ""
+
     # JWT
     JWT_SECRET: str = "change-me-in-production-please"
     JWT_ALGO: str = "HS256"

@@ -135,6 +135,51 @@ async def login(req: LoginReq, db: AsyncSession = Depends(get_db)):
         "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value}
     }
 
+class GoogleAuthReq(BaseModel):
+    token: str
+
+@app.post("/api/auth/google")
+async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
+    """Verify Google ID token, create or login user, return JWT."""
+    from google.oauth2 import id_token
+    from google.auth.transport import requests as google_requests
+
+    if not settings.GOOGLE_CLIENT_ID:
+        raise HTTPException(500, "Google OAuth not configured")
+
+    try:
+        idinfo = id_token.verify_oauth2_token(
+            req.token, google_requests.Request(), settings.GOOGLE_CLIENT_ID
+        )
+    except Exception:
+        raise HTTPException(401, "Invalid Google token")
+
+    email = idinfo.get("email")
+    name = idinfo.get("name", email.split("@")[0])
+    if not email:
+        raise HTTPException(400, "Google account has no email")
+
+    # Find or create user
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalar_one_or_none()
+
+    if not user:
+        user = User(
+            email=email,
+            hashed_password=hash_pw(os.urandom(32).hex()),  # random password for OAuth users
+            full_name=name,
+            role=UserRole.VC_ANALYST,
+        )
+        db.add(user)
+        await db.flush()
+        await db.refresh(user)
+
+    token = create_token({"sub": str(user.id), "role": user.role.value})
+    return {
+        "token": token,
+        "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value}
+    }
+
 @app.get("/api/auth/me")
 async def me(user: User = Depends(get_current_user)):
     return {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value}

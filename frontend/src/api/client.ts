@@ -46,6 +46,13 @@ export async function apiLogin(email: string, password: string): Promise<AuthRes
   });
 }
 
+export async function apiGoogleAuth(googleToken: string): Promise<AuthResponse> {
+  return request('/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({ token: googleToken }),
+  });
+}
+
 export async function apiMe(): Promise<{ id: string; email: string; name: string; role: string }> {
   return request('/auth/me');
 }
