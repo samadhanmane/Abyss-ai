@@ -274,6 +274,7 @@ export default function TopBar({ className = '', chatRef }: Props) {
   }, [messages, user, currentProject, stats]);
 
   return (
+    <>
     <header
       className={`glass-deep sticky top-0 z-30 h-14 px-6 flex items-center justify-between ${className}`}
       style={{ borderBottom: '1px solid var(--glass-border-soft)' }}
@@ -363,9 +364,10 @@ export default function TopBar({ className = '', chatRef }: Props) {
           )}
         </div>
       </div>
+    </header>
 
-      {/* Export modal */}
-      {showExportModal && (
+    {/* Export modal — outside header to avoid stacking context */}
+    {showExportModal && (
         <div
           className="fixed inset-0 z-[999] flex items-center justify-center"
           style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}
@@ -431,6 +433,6 @@ export default function TopBar({ className = '', chatRef }: Props) {
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 }
