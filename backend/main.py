@@ -383,6 +383,106 @@ async def upload_document(
     return {"id": str(doc.id), "filename": file.filename, "status": "uploaded", "size": len(content)}
 
 
+class UrlUploadReq(BaseModel):
+    project_id: str
+    url: str
+
+@app.post("/api/documents/upload-url")
+async def upload_url_document(
+    req: UrlUploadReq,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch content from a URL, save as document, and start processing."""
+    import httpx as hx
+    from urllib.parse import urlparse
+
+    parsed = urlparse(req.url)
+    if not parsed.scheme or not parsed.netloc:
+        raise HTTPException(400, "Invalid URL")
+
+    # Fetch the URL content
+    try:
+        async with hx.AsyncClient(follow_redirects=True, timeout=30) as client:
+            resp = await client.get(req.url)
+            resp.raise_for_status()
+    except Exception as e:
+        raise HTTPException(400, f"Failed to fetch URL: {str(e)}")
+
+    content = resp.content
+    content_type = resp.headers.get("content-type", "")
+
+    if len(content) > settings.MAX_FILE_MB * 1024 * 1024:
+        raise HTTPException(400, f"Content exceeds {settings.MAX_FILE_MB}MB limit")
+
+    # Determine file extension from content-type or URL
+    url_path = parsed.path.lower()
+    if url_path.endswith(".pdf") or "pdf" in content_type:
+        ext = ".pdf"
+    elif url_path.endswith(".docx"):
+        ext = ".docx"
+    elif url_path.endswith(".xlsx") or url_path.endswith(".xls"):
+        ext = ".xlsx"
+    elif url_path.endswith(".csv"):
+        ext = ".csv"
+    elif "html" in content_type or url_path.endswith(".html") or url_path.endswith(".htm"):
+        # Convert HTML to text
+        try:
+            from lxml import etree
+            tree = etree.HTML(content)
+            # Extract text, strip scripts/styles
+            for el in tree.xpath('//script|//style|//nav|//footer|//header'):
+                el.getparent().remove(el)
+            text = etree.tostring(tree, method="text", encoding="unicode")
+            text = "\n".join(line.strip() for line in text.splitlines() if line.strip())
+            content = text.encode("utf-8")
+        except Exception:
+            content = content  # fallback: save raw HTML
+        ext = ".txt"
+    elif "text" in content_type:
+        ext = ".txt"
+    elif any(url_path.endswith(e) for e in [".png", ".jpg", ".jpeg", ".tiff", ".bmp"]):
+        ext = Path(url_path).suffix
+    else:
+        ext = ".txt"  # default: treat as text
+
+    if ext not in ALLOWED_EXTS:
+        raise HTTPException(400, f"Content type {ext} not supported")
+
+    # Save to storage
+    file_id = str(uuid.uuid4())
+    filename = f"{file_id}{ext}"
+    original_name = parsed.netloc + parsed.path.split("/")[-1][:60] if parsed.path else parsed.netloc
+    storage_path = await asyncio.to_thread(upload_file, req.project_id, file_id, ext, content)
+
+    doc = Document(
+        project_id=req.project_id,
+        filename=filename,
+        original_name=original_name,
+        file_path=storage_path,
+        file_size=len(content),
+        mime_type=content_type.split(";")[0].strip() if content_type else "application/octet-stream",
+        uploaded_by=user.id,
+    )
+    db.add(doc)
+    await db.flush()
+    await db.refresh(doc)
+
+    # Auto-process in background
+    doc.status = DocStatus.PROCESSING
+    await db.flush()
+    background_tasks.add_task(
+        _process_document_bg,
+        doc_id=str(doc.id),
+        file_path=doc.file_path,
+        original_name=original_name,
+        project_id=str(doc.project_id),
+    )
+
+    return {"id": str(doc.id), "filename": original_name, "status": "processing", "size": len(content)}
+
+
 async def _process_document_bg(doc_id: str, file_path: str, original_name: str, project_id: str):
     """Background task: OCR → chunk → embed → index. Runs with its own DB session."""
     from backend.modules.ocr.processor import extract_text

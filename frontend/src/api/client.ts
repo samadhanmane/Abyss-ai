@@ -155,6 +155,15 @@ export async function apiUploadDocument(
   });
 }
 
+export async function apiUploadUrl(projectId: string, url: string): Promise<{
+  id: string; filename: string; status: string; size: number;
+}> {
+  return request('/documents/upload-url', {
+    method: 'POST',
+    body: JSON.stringify({ project_id: projectId, url }),
+  });
+}
+
 export async function apiProcessDocument(docId: string): Promise<{
   id: string;
   status: string;
