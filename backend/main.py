@@ -148,11 +148,13 @@ async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
         raise HTTPException(500, "Google OAuth not configured")
 
     try:
-        idinfo = id_token.verify_oauth2_token(
+        idinfo = await asyncio.to_thread(
+            id_token.verify_oauth2_token,
             req.token, google_requests.Request(), settings.GOOGLE_CLIENT_ID
         )
-    except Exception:
-        raise HTTPException(401, "Invalid Google token")
+    except Exception as e:
+        logger.error(f"Google token verification failed: {e}")
+        raise HTTPException(401, f"Invalid Google token: {str(e)}")
 
     email = idinfo.get("email")
     name = idinfo.get("name", email.split("@")[0])
