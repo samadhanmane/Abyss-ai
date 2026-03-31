@@ -158,8 +158,13 @@ export default function Sidebar() {
                 </button>
                 {confirmDeleteId === d.id && (
                   <div
-                    className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-50 glass-deep rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 whitespace-nowrap"
-                    style={{ border: '1px solid rgba(255,80,80,0.25)', boxShadow: 'var(--shadow-deep)' }}
+                    className="fixed z-[999] glass-deep rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 whitespace-nowrap"
+                    style={{
+                      border: '1px solid rgba(255,80,80,0.25)',
+                      boxShadow: 'var(--shadow-lift)',
+                      left: 240,
+                      marginTop: -12,
+                    }}
                   >
                     <span className="text-[10px]" style={{ color: 'var(--text-mid)' }}>Delete?</span>
                     <button
