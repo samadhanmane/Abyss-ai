@@ -112,8 +112,8 @@ export default function PipelineTracker({ steps, query }: Props) {
         })}
       </div>
 
-      {/* Step cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 max-w-[700px] mx-auto">
+      {/* Step cards — single row, scroll on overflow */}
+      <div className="flex gap-2 max-w-[780px] mx-auto overflow-x-auto pb-2" style={{ scrollbarWidth: 'thin' }}>
         {steps.map((s, i) => {
           const meta = STEP_META[s.name] || { icon: icons.layout, label: s.name?.replace(/_/g, ' ') };
           const sc = STATUS_COLORS[s.status] || STATUS_COLORS.pending;
@@ -125,8 +125,8 @@ export default function PipelineTracker({ steps, query }: Props) {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.08 }}
-              className="rounded-[14px] p-3 text-center"
-              style={{ background: sc.bg, border: `1px solid ${sc.border}` }}
+              className="rounded-[14px] p-3 text-center shrink-0"
+              style={{ background: sc.bg, border: `1px solid ${sc.border}`, minWidth: 90, flex: '1 0 auto' }}
             >
               <div className="mb-1.5 flex justify-center" style={{ color: sc.text }}>{meta.icon}</div>
               <div className="text-[11px] font-display font-semibold" style={{ color: sc.text }}>{meta.label}</div>
