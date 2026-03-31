@@ -32,6 +32,7 @@ export default function TopBar({ className = '', chatRef }: Props) {
 
   // PDF export
   const [exporting, setExporting] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const handleExport = useCallback(async () => {
     if (messages.length === 0) return;
@@ -192,17 +193,37 @@ export default function TopBar({ className = '', chatRef }: Props) {
           {exporting ? 'Exporting...' : 'Export PDF'}
         </button>
 
-        <div
-          className="w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-medium cursor-pointer"
-          style={{
-            background: 'rgba(0,180,216,0.14)',
-            border: '1px solid rgba(0,180,216,0.25)',
-            color: 'var(--glow)',
-          }}
-          onClick={logout}
-          title="Logout"
-        >
-          {initials}
+        <div className="relative">
+          <div
+            className="w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-medium cursor-pointer"
+            style={{
+              background: 'rgba(0,180,216,0.14)',
+              border: '1px solid rgba(0,180,216,0.25)',
+              color: 'var(--glow)',
+            }}
+            onClick={() => setShowLogoutConfirm(v => !v)}
+            title="Logout"
+          >
+            {initials}
+          </div>
+          {showLogoutConfirm && (
+            <div className="absolute right-0 top-11 z-50 glass-deep rounded-xl p-3 w-[180px]"
+              style={{ border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-lift)' }}>
+              <p className="text-[12px] mb-2" style={{ color: 'var(--text-mid)' }}>Sign out?</p>
+              <div className="flex gap-2">
+                <button onClick={() => { logout(); setShowLogoutConfirm(false); }}
+                  className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium"
+                  style={{ background: 'rgba(255,80,80,0.15)', border: '1px solid rgba(255,80,80,0.25)', color: '#ff6b6b' }}>
+                  Sign out
+                </button>
+                <button onClick={() => setShowLogoutConfirm(false)}
+                  className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium"
+                  style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid var(--glass-border)', color: 'var(--text-mid)' }}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>

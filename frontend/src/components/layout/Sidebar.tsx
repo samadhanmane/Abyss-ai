@@ -44,6 +44,7 @@ export default function Sidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [viewingDoc, setViewingDoc] = useState<{ id: string; filename: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -147,17 +148,36 @@ export default function Sidebar() {
               >
                 <EyeIcon className="w-3 h-3" style={{ color: 'var(--teal)' }} />
               </button>
-              <button
-                onClick={async () => {
-                  setDeletingId(d.id);
-                  try { await deleteDoc(d.id); } finally { setDeletingId(null); }
-                }}
-                disabled={deletingId === d.id}
-                className="p-[3px] rounded hover:bg-[rgba(0,180,216,0.10)]"
-                title="Delete document"
-              >
-                <TrashIcon className="w-3 h-3" style={{ color: deletingId === d.id ? 'var(--text-abyss)' : 'var(--text-abyss)' }} />
-              </button>
+              {confirmDeleteId !== d.id ? (
+                <button
+                  onClick={() => setConfirmDeleteId(d.id)}
+                  className="p-[3px] rounded hover:bg-[rgba(255,80,80,0.10)]"
+                  title="Delete document"
+                >
+                  <TrashIcon className="w-3 h-3" style={{ color: 'var(--text-abyss)' }} />
+                </button>
+              ) : (
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={async () => {
+                      setDeletingId(d.id);
+                      try { await deleteDoc(d.id); } finally { setDeletingId(null); setConfirmDeleteId(null); }
+                    }}
+                    disabled={deletingId === d.id}
+                    className="px-1.5 py-[2px] rounded text-[9px] font-medium"
+                    style={{ background: 'rgba(255,80,80,0.15)', color: '#ff6b6b' }}
+                  >
+                    {deletingId === d.id ? '...' : 'Del'}
+                  </button>
+                  <button
+                    onClick={() => setConfirmDeleteId(null)}
+                    className="px-1.5 py-[2px] rounded text-[9px] font-medium"
+                    style={{ color: 'var(--text-abyss)' }}
+                  >
+                    No
+                  </button>
+                </div>
+              )}
             </div>
           </motion.div>
         ))}
