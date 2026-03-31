@@ -148,36 +148,41 @@ export default function Sidebar() {
               >
                 <EyeIcon className="w-3 h-3" style={{ color: 'var(--teal)' }} />
               </button>
-              {confirmDeleteId !== d.id ? (
+              <div className="relative">
                 <button
-                  onClick={() => setConfirmDeleteId(d.id)}
+                  onClick={() => setConfirmDeleteId(confirmDeleteId === d.id ? null : d.id)}
                   className="p-[3px] rounded hover:bg-[rgba(255,80,80,0.10)]"
                   title="Delete document"
                 >
                   <TrashIcon className="w-3 h-3" style={{ color: 'var(--text-abyss)' }} />
                 </button>
-              ) : (
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={async () => {
-                      setDeletingId(d.id);
-                      try { await deleteDoc(d.id); } finally { setDeletingId(null); setConfirmDeleteId(null); }
-                    }}
-                    disabled={deletingId === d.id}
-                    className="px-1.5 py-[2px] rounded text-[9px] font-medium"
-                    style={{ background: 'rgba(255,80,80,0.15)', color: '#ff6b6b' }}
+                {confirmDeleteId === d.id && (
+                  <div
+                    className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-50 glass-deep rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 whitespace-nowrap"
+                    style={{ border: '1px solid rgba(255,80,80,0.25)', boxShadow: 'var(--shadow-deep)' }}
                   >
-                    {deletingId === d.id ? '...' : 'Del'}
-                  </button>
-                  <button
-                    onClick={() => setConfirmDeleteId(null)}
-                    className="px-1.5 py-[2px] rounded text-[9px] font-medium"
-                    style={{ color: 'var(--text-abyss)' }}
-                  >
-                    No
-                  </button>
-                </div>
-              )}
+                    <span className="text-[10px]" style={{ color: 'var(--text-mid)' }}>Delete?</span>
+                    <button
+                      onClick={async () => {
+                        setDeletingId(d.id);
+                        try { await deleteDoc(d.id); } finally { setDeletingId(null); setConfirmDeleteId(null); }
+                      }}
+                      disabled={deletingId === d.id}
+                      className="pressable rounded px-2 py-[2px] text-[10px] font-medium"
+                      style={{ background: 'rgba(255,80,80,0.18)', color: '#ff6b6b' }}
+                    >
+                      {deletingId === d.id ? '...' : 'Yes'}
+                    </button>
+                    <button
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="pressable rounded px-2 py-[2px] text-[10px] font-medium"
+                      style={{ color: 'var(--text-abyss)' }}
+                    >
+                      No
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </motion.div>
         ))}
