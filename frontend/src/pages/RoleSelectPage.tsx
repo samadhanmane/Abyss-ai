@@ -130,7 +130,7 @@ export default function RoleSelectPage() {
           </div>
         )}
 
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 w-full max-w-[820px]">
+        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5 w-full max-w-[920px]">
           {ROLES.map((r, i) => {
             const isActive = user?.role === r.value;
             const isLoading = loading === r.value;
@@ -144,14 +144,15 @@ export default function RoleSelectPage() {
                 disabled={isLoading}
                 className="glass rounded-2xl text-center cursor-pointer flex flex-col items-center transition-all"
                 style={{
-                  padding: '28px 16px 24px',
+                  padding: '36px 20px 32px',
+                  minHeight: 220,
                   border: isActive ? '1.5px solid var(--glow)' : '1px solid var(--glass-border)',
                   boxShadow: isActive ? '0 0 24px rgba(0,180,216,0.18), inset 0 0 12px rgba(0,180,216,0.06)' : 'none',
                 }}
               >
                 {/* Icon */}
                 <div
-                  className="w-14 h-14 rounded-2xl flex items-center justify-center mb-4"
+                  className="w-16 h-16 rounded-2xl flex items-center justify-center mb-5"
                   style={{
                     background: isActive ? 'rgba(0,180,216,0.15)' : 'rgba(0,180,216,0.06)',
                     border: `1px solid ${isActive ? 'rgba(0,180,216,0.35)' : 'rgba(0,180,216,0.12)'}`,
@@ -163,7 +164,7 @@ export default function RoleSelectPage() {
                 </div>
 
                 {/* Label */}
-                <span className="font-display font-semibold text-[13px]" style={{ color: 'var(--text-bright)' }}>
+                <span className="font-display font-semibold text-[14px]" style={{ color: 'var(--text-bright)' }}>
                   {r.label}
                 </span>
 
@@ -180,7 +181,7 @@ export default function RoleSelectPage() {
                 )}
 
                 {/* Description */}
-                <p className="text-[10px] mt-2 leading-relaxed" style={{ color: 'var(--text-abyss)' }}>
+                <p className="text-[11px] mt-3 leading-relaxed" style={{ color: 'var(--text-abyss)' }}>
                   {r.desc}
                 </p>
               </motion.button>
