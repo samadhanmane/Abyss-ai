@@ -150,7 +150,8 @@ async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
     try:
         idinfo = await asyncio.to_thread(
             id_token.verify_oauth2_token,
-            req.token, google_requests.Request(), settings.GOOGLE_CLIENT_ID
+            req.token, google_requests.Request(), settings.GOOGLE_CLIENT_ID,
+            clock_skew_in_seconds=30
         )
     except Exception as e:
         logger.error(f"Google token verification failed: {e}")
