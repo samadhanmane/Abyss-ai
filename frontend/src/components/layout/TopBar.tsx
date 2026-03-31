@@ -49,8 +49,8 @@ export default function TopBar({ className = '', chatRef }: Props) {
       const W = pageW - M * 2; // text width
       let y = 20;
 
-      // Strip non-ASCII for jsPDF compatibility
-      const clean = (s: string) => s.replace(/[^\x20-\x7E]/g, '').trim();
+      // Strip non-ASCII for jsPDF compatibility, null-safe
+      const clean = (s: unknown) => String(s ?? '').replace(/[^\x20-\x7E]/g, '').trim();
 
       const checkPage = (need: number = 10) => {
         if (y > 280 - need) { doc.addPage(); y = 20; }
@@ -264,8 +264,8 @@ export default function TopBar({ className = '', chatRef }: Props) {
       await new Promise(r => setTimeout(r, 800));
     } catch (e) {
       console.error('PDF export failed:', e);
-      setExportProgress('Export failed');
-      await new Promise(r => setTimeout(r, 1500));
+      setExportProgress(`Export failed: ${e instanceof Error ? e.message : String(e)}`);
+      await new Promise(r => setTimeout(r, 3000));
     } finally {
       setExporting(false);
       setShowExportModal(false);
