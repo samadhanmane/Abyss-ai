@@ -92,7 +92,7 @@ export default function Sidebar() {
 
       {/* Stats mini cards */}
       {stats && (
-        <div className="grid grid-cols-2 gap-[6px] mt-4 px-2 hidden lg:block">
+        <div className="grid grid-cols-2 gap-[6px] mt-4 px-2 hidden lg:grid">
           {[
             { label: 'Docs', value: stats.documents, color: 'rgba(0,212,255,0.85)' },
             { label: 'Chunks', value: stats.chunks, color: 'rgba(72,202,228,0.85)' },
