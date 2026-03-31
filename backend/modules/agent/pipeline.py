@@ -188,22 +188,26 @@ def step_rewrite_query(state: PipelineState) -> PipelineState:
     role_context = ROLE_PROMPTS.get(state["user_role"], ROLE_PROMPTS["vc_analyst"])
 
     prompt = f"""You are a query optimizer for an M&A due diligence system.
+Your job is to make the question retrieve the BEST possible document chunks.
 
 Role context: {role_context}
 
 Original question: "{state['original_question']}"
 
-Tasks:
-1. Rewrite the question for optimal document retrieval (more specific, include key terms).
-2. If the question is complex, decompose it into 2-4 focused sub-questions.
+IMPORTANT RULES:
+- Even short/terse queries like "valuation of X" or "revenue" are VALID questions.
+  Expand them into full retrieval queries: "valuation of X" -> "What is the current valuation, market cap, and enterprise value of X?"
+- Always add relevant financial/business terms to improve retrieval.
+- If the question is about a company, include terms like: revenue, profit, financials, valuation, market cap, growth, etc.
+- Decompose complex analytical questions into 2-4 focused sub-questions.
 
 Respond in JSON:
 {{
-    "rewritten": "improved query for vector search",
+    "rewritten": "expanded, detailed query optimized for vector search",
     "sub_questions": ["sub-q1", "sub-q2", ...]
 }}
 
-If the question is simple, sub_questions should be an empty list.
+If the question is simple/factual, sub_questions should be an empty list.
 Only output valid JSON, no markdown."""
 
     try:
@@ -233,21 +237,22 @@ def step_retrieve(state: PipelineState) -> PipelineState:
     """Retrieve relevant chunks from Pinecone for the rewritten query + sub-questions."""
     t0 = time.time()
 
-    all_queries = [state["rewritten_question"]] + state.get("sub_questions", [])
+    # Also search with the original question for better recall
+    all_queries = [state["rewritten_question"], state["original_question"]] + state.get("sub_questions", [])
     seen_ids = set()
     all_chunks = []
 
     for q in all_queries:
-        results = search_vectors(state["project_id"], q, top_k=6)
+        results = search_vectors(state["project_id"], q, top_k=8)
         for r in results:
             cid = r["chunk_id"]
             if cid not in seen_ids:
                 seen_ids.add(cid)
                 all_chunks.append(r)
 
-    # Sort by score, take top 10
+    # Sort by score, take top 12
     all_chunks.sort(key=lambda x: x["score"], reverse=True)
-    state["retrieved_chunks"] = all_chunks[:10]
+    state["retrieved_chunks"] = all_chunks[:12]
     state["retrieval_scores"] = [c["score"] for c in state["retrieved_chunks"]]
     state["sources_used"] = [
         {
@@ -286,18 +291,26 @@ def step_classify_complexity(state: PipelineState) -> PipelineState:
 
 Question: "{state['original_question']}"
 
-**simple** = factual lookup, single data point, definition, who/what/when/where,
-             direct extraction from a document (e.g. "what is the salary?",
-             "who are the founders?", "what is the revenue?").
+**simple** = ANY factual lookup, data retrieval, single topic, who/what/when/where,
+             numbers/metrics extraction, short queries, company info requests.
+             Examples: "revenue of Tesla", "valuation of apple", "what is the salary?",
+             "who are the founders?", "market cap", "tell me about sales",
+             "gross margin", "total debt", "employee count".
+             RULE: If the question asks about ONE thing, it is simple.
 
-**complex** = multi-factor analysis, risk assessment, comparison, trend evaluation,
-              opinion/judgment calls, chart/graph generation, red-flag identification,
-              anything requiring synthesis across multiple data points
-              (e.g. "analyze risk factors", "is the valuation fair?",
-              "compare Q1 vs Q2 performance", "identify red flags in financials").
+**complex** = ONLY multi-factor analysis requiring synthesis across MULTIPLE topics,
+              risk assessment combining different areas, comparative analysis,
+              red-flag identification across documents, strategic evaluation.
+              Examples: "analyze all risk factors across financials and legal docs",
+              "compare Q1 vs Q2 and identify trends",
+              "is this company a good acquisition target? evaluate all aspects".
+              RULE: Only classify as complex if it explicitly asks for multi-area analysis.
+
+When in doubt, classify as "simple" — it's better to answer with partial data
+than to refuse a valid question.
 
 Respond with ONLY this JSON, nothing else:
-{{"complexity": "simple" or "complex"}}"""
+{{"complexity": "simple"}}"""
 
     try:
         text = llm_call(None, prompt, max_tokens=100)
@@ -322,8 +335,8 @@ Respond with ONLY this JSON, nothing else:
 
 # Completeness thresholds per complexity tier
 COMPLETENESS_THRESHOLDS = {
-    "simple": 0.2,   # Forgiving — a single matching chunk is enough
-    "complex": 0.4,  # Strict — need solid evidence for analytical claims
+    "simple": 0.15,  # Very forgiving — a single matching chunk is enough
+    "complex": 0.25, # Moderate — need some evidence but don't over-reject
 }
 
 
@@ -343,6 +356,7 @@ def step_check_completeness(state: PipelineState) -> PipelineState:
     )
 
     prompt = f"""You are a data completeness checker for M&A due diligence.
+Your job is to determine if we have ENOUGH data to attempt an answer. Be GENEROUS.
 
 Question: "{state['original_question']}"
 Rewritten: "{state['rewritten_question']}"
@@ -351,11 +365,15 @@ Question complexity: {complexity}
 Retrieved document excerpts:
 {chunks_text}
 
-Evaluate how well the retrieved excerpts can answer the question:
+IMPORTANT: In due diligence, it is BETTER to answer with partial data and note limitations
+than to refuse entirely. Only score very low if the documents are completely unrelated.
+
+Evaluate:
 1. completeness_score: 0.0-1.0
-   - For SIMPLE factual questions: if ANY excerpt contains the direct answer (even a single line), score >= 0.5.
-     Example: question "what is the salary?" and an excerpt says "Salary: ₹12 LPA" → score 0.8+
-   - For COMPLEX analytical questions: score based on breadth/depth of evidence available.
+   - If ANY excerpt mentions the topic/company/subject of the question → score >= 0.4
+   - If excerpts contain specific numbers/facts related to the question → score >= 0.6
+   - If excerpts directly answer the question → score >= 0.8
+   - Only score below 0.2 if documents are about a completely different topic
      Require multiple supporting data points for high scores.
 2. has_enough_data: true if completeness_score >= {threshold}
 3. missing: what specific data/documents would be needed if incomplete
@@ -417,35 +435,38 @@ def step_think(state: PipelineState) -> PipelineState:
 
 {BASE_RULES}
 
-You are analyzing documents in an M&A due diligence data room.
-Provide thorough, evidence-based analysis.
-Structure your response with clear findings, each with citations."""
+You are a senior due diligence analyst reviewing documents in an M&A data room.
+Your answers must be evidence-based, precise, and actionable.
+ALWAYS attempt to answer using available data. Note limitations but DO NOT refuse.
+If data is partial, say what you CAN determine and what's missing."""
 
     complexity = state.get("query_complexity", "complex")
     if complexity == "simple":
-        user_msg = f"""Based ONLY on the following document excerpts, answer the question.
-Every factual claim MUST include a citation in this format: [Source: filename, Page X]
+        user_msg = f"""Based on the following document excerpts, answer the question.
+Cite sources as [Source: filename, Page X].
 
 DOCUMENT EXCERPTS:
 {context}
 
 QUESTION: {state['original_question']}
 
-This is a straightforward factual question. Provide:
-1. Direct, concise answer with citation(s)
-2. The specific source(s) where this information was found
-3. Any caveats or limitations about the data"""
+Provide:
+1. Direct answer with specific numbers/facts from the documents
+2. Source citations for each fact
+3. Brief note on data limitations (if any)
+
+Be concise but thorough. Extract ALL relevant data points."""
     else:
-        user_msg = f"""Based ONLY on the following document excerpts, answer the question.
-Every factual claim MUST include a citation in this format: [Source: filename, Page X]
+        user_msg = f"""Based on the following document excerpts, answer the question.
+Cite sources as [Source: filename, Page X].
 
 DOCUMENT EXCERPTS:
 {context}
 
 QUESTION: {state['original_question']}
 
-This requires deep analysis. Provide:
-1. Direct answer to the question
+Provide a comprehensive due diligence analysis:
+1. Direct answer to the question with key numbers
 2. Key findings (each with source citation, severity, confidence)
 3. Red flags identified
 4. Data gaps / limitations
@@ -677,27 +698,34 @@ def run_pipeline(
     #     consequences of wrong analysis in DD are high.
     complexity = state.get("query_complexity", "complex")
 
-    if complexity == "simple":
-        # Simple query: skip completeness LLM call, just check we have chunks
-        if state["retrieved_chunks"]:
+    if state["retrieved_chunks"]:
+        if complexity == "simple":
+            # Simple query: skip completeness LLM call, just proceed
             state["has_enough_data"] = True
             state["completeness_score"] = max(
                 (state["retrieval_scores"][0] if state["retrieval_scores"] else 0.5), 0.5
             )
             state["missing_data_desc"] = ""
             _log_step(state, "check_completeness", "completed", 0,
-                      f"simple query — skipped LLM gate, {len(state['retrieved_chunks'])} chunks available",
+                      f"simple query — {len(state['retrieved_chunks'])} chunks, proceeding",
                       "proceeding to answer")
         else:
-            state["has_enough_data"] = False
-            state["completeness_score"] = 0.0
-            state["missing_data_desc"] = "No relevant document chunks found for this question."
-            _log_step(state, "check_completeness", "completed", 0,
-                      "simple query — no chunks retrieved",
-                      "insufficient data")
+            # Complex query: run completeness check but with generous thresholds
+            state = step_check_completeness(state)
+            # Even if completeness says no, if we have decent chunks, try anyway
+            if not state["has_enough_data"] and len(state["retrieved_chunks"]) >= 2:
+                top_score = state["retrieval_scores"][0] if state["retrieval_scores"] else 0
+                if top_score >= 0.3:
+                    state["has_enough_data"] = True
+                    state["completeness_score"] = max(state["completeness_score"], 0.3)
+                    logger.info("Overriding completeness gate — decent chunks available, attempting answer")
     else:
-        # Complex query: run the full completeness check with strict threshold
-        state = step_check_completeness(state)
+        state["has_enough_data"] = False
+        state["completeness_score"] = 0.0
+        state["missing_data_desc"] = "No relevant document chunks found. Upload documents related to this topic."
+        _log_step(state, "check_completeness", "completed", 0,
+                  "no chunks retrieved",
+                  "insufficient data")
 
     if not state["has_enough_data"]:
         # Not enough data — return early with what we know
