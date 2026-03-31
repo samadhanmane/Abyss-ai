@@ -5,6 +5,7 @@ import UploadZone from '@/components/upload/UploadZone';
 import FileCard from '@/components/upload/FileCard';
 import AbyssLogo from '@/components/ui/AbyssLogo';
 import LinkInput from '@/components/upload/LinkInput';
+import FinancialDataImport from '@/components/upload/FinancialDataImport';
 import FAB from '@/components/ui/FAB';
 import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
 import DepthMeter from '@/components/ui/DepthMeter';
@@ -146,6 +147,10 @@ export default function UploadPage() {
 
           <div style={{ maxWidth: 640, margin: '12px auto 0', width: '100%' }}>
             <LinkInput />
+          </div>
+
+          <div style={{ maxWidth: 640, margin: '12px auto 0', width: '100%' }}>
+            <FinancialDataImport />
           </div>
 
           <div className="flex gap-2 justify-center flex-wrap mt-6">

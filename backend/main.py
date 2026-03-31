@@ -344,6 +344,159 @@ async def delete_project(
 
 
 # ══════════════════════════════════════════════════════
+# FINANCIAL DATA (Financial Modeling Prep)
+# ══════════════════════════════════════════════════════
+
+@app.get("/api/fmp/search")
+async def fmp_search(query: str, user: User = Depends(get_current_user)):
+    """Search companies on Financial Modeling Prep."""
+    import httpx as hx
+    if not settings.FMP_API_KEY:
+        raise HTTPException(500, "FMP API key not configured")
+    try:
+        async with hx.AsyncClient(timeout=10) as client:
+            resp = await client.get(
+                f"https://financialmodelingprep.com/api/v3/search",
+                params={"query": query, "limit": 8, "apikey": settings.FMP_API_KEY},
+            )
+            resp.raise_for_status()
+            results = resp.json()
+        return [
+            {"symbol": r.get("symbol", ""), "name": r.get("name", ""), "currency": r.get("currency", ""), "exchange": r.get("stockExchange", "")}
+            for r in results[:8]
+        ]
+    except Exception as e:
+        raise HTTPException(400, f"FMP search failed: {str(e)}")
+
+
+class FmpImportReq(BaseModel):
+    project_id: str
+    symbol: str
+    company_name: str
+
+@app.post("/api/fmp/import")
+async def fmp_import(
+    req: FmpImportReq,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch financial data from FMP and save as a document in the project."""
+    import httpx as hx
+    if not settings.FMP_API_KEY:
+        raise HTTPException(500, "FMP API key not configured")
+
+    key = settings.FMP_API_KEY
+    symbol = req.symbol.upper()
+    sections = {}
+
+    async with hx.AsyncClient(timeout=15) as client:
+        # Fetch multiple financial endpoints
+        endpoints = {
+            "Profile": f"https://financialmodelingprep.com/api/v3/profile/{symbol}?apikey={key}",
+            "Income Statement": f"https://financialmodelingprep.com/api/v3/income-statement/{symbol}?limit=5&apikey={key}",
+            "Balance Sheet": f"https://financialmodelingprep.com/api/v3/balance-sheet-statement/{symbol}?limit=5&apikey={key}",
+            "Cash Flow": f"https://financialmodelingprep.com/api/v3/cash-flow-statement/{symbol}?limit=5&apikey={key}",
+            "Key Metrics": f"https://financialmodelingprep.com/api/v3/key-metrics/{symbol}?limit=5&apikey={key}",
+            "Ratios": f"https://financialmodelingprep.com/api/v3/ratios/{symbol}?limit=5&apikey={key}",
+        }
+
+        for name, url in endpoints.items():
+            try:
+                resp = await client.get(url)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if data:
+                        sections[name] = data
+            except Exception:
+                pass
+
+    if not sections:
+        raise HTTPException(400, f"No financial data found for {symbol}")
+
+    # Format into readable text document
+    lines = [f"FINANCIAL DATA: {req.company_name} ({symbol})", f"Source: Financial Modeling Prep", f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d')}", "=" * 60, ""]
+
+    for section_name, data in sections.items():
+        lines.append(f"\n{'=' * 40}")
+        lines.append(f"  {section_name.upper()}")
+        lines.append(f"{'=' * 40}\n")
+
+        if isinstance(data, list):
+            for item in data[:5]:
+                if isinstance(item, dict):
+                    period = item.get("date") or item.get("period", "")
+                    if period:
+                        lines.append(f"--- {period} ---")
+                    for k, v in item.items():
+                        if k in ("link", "finalLink", "cik", "acceptedDate", "fillingDate"):
+                            continue
+                        if v is not None and v != "" and v != 0:
+                            label = k.replace("_", " ").replace("And", " & ")
+                            # Add spaces before capitals
+                            label = ''.join([' ' + c if c.isupper() and i > 0 else c for i, c in enumerate(label)])
+                            if isinstance(v, float):
+                                if abs(v) >= 1e9:
+                                    v_str = f"${v / 1e9:.2f}B"
+                                elif abs(v) >= 1e6:
+                                    v_str = f"${v / 1e6:.2f}M"
+                                elif abs(v) >= 1e3:
+                                    v_str = f"${v / 1e3:.1f}K"
+                                else:
+                                    v_str = f"{v:.4f}" if abs(v) < 1 else f"${v:,.2f}"
+                            else:
+                                v_str = str(v)
+                            lines.append(f"  {label.strip()}: {v_str}")
+                    lines.append("")
+        elif isinstance(data, dict):
+            for k, v in data.items():
+                if v is not None and v != "":
+                    lines.append(f"  {k}: {v}")
+            lines.append("")
+
+    text = "\n".join(lines)
+    content = text.encode("utf-8")
+
+    # Save as document
+    file_id = str(uuid.uuid4())
+    ext = ".txt"
+    filename = f"{file_id}{ext}"
+    original_name = f"{req.company_name} ({symbol}) - Financials.txt"
+    storage_path = await asyncio.to_thread(upload_file, req.project_id, file_id, ext, content)
+
+    doc = Document(
+        project_id=req.project_id,
+        filename=filename,
+        original_name=original_name,
+        file_path=storage_path,
+        file_size=len(content),
+        mime_type="text/plain",
+        uploaded_by=user.id,
+        status=DocStatus.PROCESSING,
+    )
+    db.add(doc)
+    await db.flush()
+    await db.refresh(doc)
+
+    # Auto-process
+    background_tasks.add_task(
+        _process_document_bg,
+        doc_id=str(doc.id),
+        file_path=doc.file_path,
+        original_name=original_name,
+        project_id=str(doc.project_id),
+    )
+
+    return {
+        "id": str(doc.id),
+        "filename": original_name,
+        "status": "processing",
+        "size": len(content),
+        "sections": list(sections.keys()),
+    }
+
+
+# ══════════════════════════════════════════════════════
 # DOCUMENT ROUTES
 # ══════════════════════════════════════════════════════
 

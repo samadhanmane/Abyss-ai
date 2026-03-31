@@ -384,6 +384,28 @@ export async function apiProjectInsights(projectId: string): Promise<ProjectInsi
   return request(`/stats/project/${projectId}/insights`);
 }
 
+// ── Financial Data (FMP) ─────────────────────────────
+
+export interface FmpCompany {
+  symbol: string;
+  name: string;
+  currency: string;
+  exchange: string;
+}
+
+export async function apiFmpSearch(query: string): Promise<FmpCompany[]> {
+  return request(`/fmp/search?query=${encodeURIComponent(query)}`);
+}
+
+export async function apiFmpImport(projectId: string, symbol: string, companyName: string): Promise<{
+  id: string; filename: string; status: string; size: number; sections: string[];
+}> {
+  return request('/fmp/import', {
+    method: 'POST',
+    body: JSON.stringify({ project_id: projectId, symbol, company_name: companyName }),
+  });
+}
+
 // ── Document-based Report ────────────────────────────
 
 export interface DocumentReport {

@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     UPSTASH_REDIS_REST_URL: str = ""
     UPSTASH_REDIS_REST_TOKEN: str = ""
 
+    # Financial Modeling Prep
+    FMP_API_KEY: str = ""
+
     # Google OAuth
     GOOGLE_CLIENT_ID: str = ""
 

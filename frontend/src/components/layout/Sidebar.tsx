@@ -108,7 +108,7 @@ export default function Sidebar() {
       )}
 
       <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-doc-text-muted mt-5 px-2">
-        <span className="hidden lg:inline">Documents</span>
+        <span className="hidden lg:inline">Data</span>
       </p>
 
       <div className="mt-2 space-y-[2px] flex-1 overflow-y-auto">
