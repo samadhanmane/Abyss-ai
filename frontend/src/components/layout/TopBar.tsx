@@ -42,235 +42,207 @@ export default function TopBar({ className = '', chatRef }: Props) {
       const { default: jsPDF } = await import('jspdf');
       const doc = new jsPDF({ unit: 'mm', format: 'a4' });
       const pageW = doc.internal.pageSize.getWidth();
-      const margin = 14;
-      const textW = pageW - margin * 2;
+      const M = 14; // margin
+      const W = pageW - M * 2; // text width
       let y = 20;
 
-      const checkPage = (needed: number = 12) => {
-        if (y > 280 - needed) { doc.addPage(); y = 20; }
+      // Strip non-ASCII for jsPDF compatibility
+      const clean = (s: string) => s.replace(/[^\x20-\x7E]/g, '').trim();
+
+      const checkPage = (need: number = 10) => {
+        if (y > 280 - need) { doc.addPage(); y = 20; }
       };
 
-      // ── Cover / Header ──
-      doc.setFontSize(22);
-      doc.setTextColor(10, 37, 53);
-      doc.text('ABYSS', margin, y);
-      doc.setFontSize(11);
-      doc.setTextColor(100);
-      doc.text('AI Due Diligence Report', margin + 40, y);
-      y += 10;
+      const writeLines = (text: string, x: number, maxW: number, size = 9.5) => {
+        doc.setFontSize(size);
+        const lines = doc.splitTextToSize(clean(text), maxW);
+        for (const line of lines) {
+          checkPage();
+          doc.text(line, x, y);
+          y += size * 0.48;
+        }
+      };
 
-      doc.setDrawColor(0, 180, 216);
-      doc.setLineWidth(0.5);
-      doc.line(margin, y, pageW - margin, y);
+      const projectName = currentProject?.name || 'Untitled';
+      const roleName = (user?.role || 'analyst').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+      // ── Header ──
+      doc.setFontSize(22); doc.setTextColor(10, 37, 53);
+      doc.text('ABYSS', M, y);
+      doc.setFontSize(11); doc.setTextColor(100);
+      doc.text('AI Due Diligence Report', M + 38, y);
       y += 8;
+      doc.setDrawColor(0, 180, 216); doc.setLineWidth(0.5);
+      doc.line(M, y, pageW - M, y);
+      y += 7;
 
-      // Project info
-      doc.setFontSize(9);
-      doc.setTextColor(60);
-      const projectName = currentProject?.name || 'Untitled Project';
-      const companyName = currentProject?.company_name || '';
-      const industry = currentProject?.industry || '';
-      doc.text(`Project: ${projectName}${companyName ? ` | Company: ${companyName}` : ''}${industry ? ` | Industry: ${industry}` : ''}`, margin, y);
+      doc.setFontSize(9); doc.setTextColor(60);
+      doc.text(`Project: ${clean(projectName)}${currentProject?.company_name ? '  |  Company: ' + clean(currentProject.company_name) : ''}${currentProject?.industry ? '  |  Industry: ' + clean(currentProject.industry) : ''}`, M, y);
       y += 5;
-      doc.text(`Analyst Role: ${(user?.role || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}  |  Exported: ${new Date().toLocaleString()}`, margin, y);
-      y += 5;
-      doc.text(`Documents: ${stats?.documents ?? 0}  |  Chunks: ${stats?.chunks ?? 0}  |  Queries: ${messages.filter(m => m.role === 'user').length}`, margin, y);
-      y += 8;
-
-      doc.setDrawColor(200);
-      doc.setLineWidth(0.2);
-      doc.line(margin, y, pageW - margin, y);
+      doc.text(`Role: ${roleName}  |  Exported: ${new Date().toLocaleString()}  |  Docs: ${stats?.documents ?? 0}  |  Chunks: ${stats?.chunks ?? 0}`, M, y);
+      y += 7;
+      doc.setDrawColor(210); doc.setLineWidth(0.2);
+      doc.line(M, y, pageW - M, y);
       y += 6;
 
-      // ── Table of Contents ──
-      const questions = messages.filter(m => m.role === 'user');
-      if (questions.length > 1) {
-        doc.setFontSize(11);
-        doc.setTextColor(10, 37, 53);
+      // ── Filter: only successful Q&A pairs ──
+      const pairs: Array<{ q: string; a: string; sa?: Record<string, unknown> }> = [];
+      for (let i = 0; i < messages.length; i++) {
+        const msg = messages[i];
+        if (msg.role === 'user') {
+          const next = messages[i + 1];
+          if (next && next.role === 'assistant' && !next.text.startsWith('Error:') && !next.text.startsWith('Analysis failed')) {
+            pairs.push({ q: msg.text, a: next.text, sa: next.graphData as Record<string, unknown> | undefined });
+          }
+        }
+      }
+
+      if (pairs.length === 0) {
+        doc.setFontSize(11); doc.setTextColor(80);
+        doc.text('No successful analyses to export.', M, y);
+      }
+
+      // ── TOC ──
+      if (pairs.length > 1) {
+        doc.setFontSize(11); doc.setTextColor(10, 37, 53);
         doc.setFont('helvetica', 'bold');
-        doc.text('Table of Contents', margin, y);
+        doc.text('Table of Contents', M, y);
         y += 6;
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9);
-        doc.setTextColor(80);
-        questions.forEach((q, i) => {
+        doc.setFontSize(9); doc.setTextColor(80);
+        pairs.forEach((p, i) => {
           checkPage(5);
-          doc.text(`${i + 1}. ${q.text.slice(0, 80)}${q.text.length > 80 ? '...' : ''}`, margin + 2, y);
+          doc.text(`${i + 1}. ${clean(p.q).slice(0, 85)}`, M + 2, y);
           y += 4.5;
         });
-        y += 6;
-        doc.line(margin, y, pageW - margin, y);
+        y += 4;
+        doc.setDrawColor(210); doc.line(M, y, pageW - M, y);
         y += 8;
       }
 
-      // ── Q&A Content ──
-      let qNum = 0;
-      for (const msg of messages) {
-        const isUser = msg.role === 'user';
+      // ── Q&A ──
+      pairs.forEach((pair, idx) => {
+        checkPage(18);
+        y += 2;
 
-        if (isUser) {
-          qNum++;
-          checkPage(15);
-          y += 3;
-          doc.setFillColor(0, 180, 216);
-          doc.rect(margin, y - 3.5, 2, 5, 'F');
-          doc.setFontSize(10);
-          doc.setTextColor(10, 37, 53);
-          doc.setFont('helvetica', 'bold');
-          doc.text(`Q${qNum}: ${msg.text}`, margin + 5, y);
-          y += 7;
-          doc.setFont('helvetica', 'normal');
-          continue;
-        }
+        // Question bar
+        doc.setFillColor(0, 180, 216);
+        doc.rect(M, y - 3.5, 2, 5, 'F');
+        doc.setFontSize(10.5); doc.setTextColor(10, 37, 53);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Q${idx + 1}: ${clean(pair.q)}`, M + 5, y);
+        y += 7;
+        doc.setFont('helvetica', 'normal');
 
-        // Answer text
-        doc.setFontSize(9.5);
+        // Answer
         doc.setTextColor(40);
-        const lines = doc.splitTextToSize(msg.text, textW - 8);
-        for (const line of lines) {
-          checkPage();
-          doc.text(line, margin + 4, y);
-          y += 4.5;
+        writeLines(pair.a, M + 4, W - 8);
+        y += 2;
+
+        const sa = pair.sa;
+        if (!sa) { y += 4; return; }
+
+        // Metrics
+        const metrics = sa.metrics as Array<{ label: string; value: string }> | undefined;
+        if (metrics && metrics.length > 0) {
+          checkPage(8);
+          doc.setFontSize(8.5); doc.setTextColor(0, 100, 140);
+          doc.setFont('helvetica', 'bold');
+          doc.text('Key Metrics:', M + 4, y); y += 4;
+          doc.setFont('helvetica', 'normal'); doc.setTextColor(50);
+          for (const m of metrics.slice(0, 6)) {
+            checkPage();
+            doc.text(`- ${clean(m.label)}: ${clean(m.value)}`, M + 8, y); y += 4;
+          }
         }
 
-        // Structured data
-        const sa = msg.graphData as Record<string, unknown> | undefined;
-        if (sa) {
-          // Metrics
-          const metrics = sa.metrics as Array<{ label: string; value: string }> | undefined;
-          if (metrics && metrics.length > 0) {
-            y += 2;
-            checkPage(8);
-            doc.setFontSize(8.5);
-            doc.setTextColor(0, 119, 168);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Key Metrics:', margin + 4, y);
+        // Confidence bar
+        const conf = sa.confidence as number | undefined;
+        if (conf != null && conf > 0) {
+          checkPage(6);
+          doc.setFontSize(8.5); doc.setTextColor(0, 100, 140);
+          doc.text(`Confidence: ${conf}%`, M + 4, y);
+          doc.setFillColor(230, 235, 240);
+          doc.roundedRect(M + 38, y - 2.5, 40, 3, 1, 1, 'F');
+          doc.setFillColor(0, 180, 216);
+          doc.roundedRect(M + 38, y - 2.5, Math.max(40 * conf / 100, 2), 3, 1, 1, 'F');
+          y += 5;
+        }
+
+        // Findings
+        const findings = sa.findings as Array<{ severity: string; title: string; description: string }> | undefined;
+        if (findings && findings.length > 0) {
+          y += 2; checkPage(8);
+          doc.setFontSize(8.5); doc.setTextColor(0, 100, 140);
+          doc.setFont('helvetica', 'bold');
+          doc.text(`Findings (${findings.length}):`, M + 4, y); y += 4.5;
+          doc.setFont('helvetica', 'normal');
+          const sevColors: Record<string, [number, number, number]> = {
+            critical: [190, 30, 30], high: [190, 80, 30], medium: [170, 130, 0], low: [0, 100, 140], info: [100, 100, 100]
+          };
+          for (const f of findings.slice(0, 10)) {
+            checkPage(10);
+            const sev = (f.severity || 'info').toLowerCase();
+            const [r, g, b] = sevColors[sev] || sevColors.info;
+            doc.setTextColor(r, g, b); doc.setFont('helvetica', 'bold');
+            doc.text(`[${sev.toUpperCase()}]`, M + 8, y);
+            const sevW = doc.getTextWidth(`[${sev.toUpperCase()}] `);
+            doc.setTextColor(30); doc.setFont('helvetica', 'normal');
+            doc.text(clean(f.title), M + 8 + sevW, y);
             y += 4;
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(50);
-            for (const m of metrics.slice(0, 6)) {
-              checkPage();
-              doc.text(`• ${m.label}: ${m.value}`, margin + 8, y);
-              y += 4;
+            if (f.description) {
+              doc.setTextColor(80);
+              writeLines(f.description, M + 12, W - 26, 8.5);
             }
+            y += 1;
           }
+        }
 
-          // Confidence
-          const conf = sa.confidence as number | undefined;
-          if (conf != null && conf > 0) {
+        // Red flags
+        const flags = sa.red_flags as Array<{ title: string; description: string }> | undefined;
+        if (flags && flags.length > 0) {
+          y += 2; checkPage(8);
+          doc.setFontSize(8.5); doc.setTextColor(190, 50, 50);
+          doc.setFont('helvetica', 'bold');
+          doc.text(`Red Flags (${flags.length}):`, M + 4, y); y += 4.5;
+          doc.setFont('helvetica', 'normal');
+          for (const rf of flags.slice(0, 6)) {
             checkPage(8);
-            doc.setFontSize(8.5);
-            doc.setTextColor(0, 119, 168);
-            doc.text(`Confidence: ${conf}%`, margin + 4, y);
-            // Draw mini bar
-            doc.setFillColor(220, 230, 240);
-            doc.rect(margin + 40, y - 2.5, 40, 3, 'F');
-            doc.setFillColor(0, 180, 216);
-            doc.rect(margin + 40, y - 2.5, 40 * conf / 100, 3, 'F');
-            y += 5;
-          }
-
-          // Findings
-          const findings = sa.findings as Array<{ severity: string; title: string; description: string }> | undefined;
-          if (findings && findings.length > 0) {
-            y += 2;
-            checkPage(8);
-            doc.setFontSize(8.5);
-            doc.setTextColor(0, 119, 168);
-            doc.setFont('helvetica', 'bold');
-            doc.text(`Findings (${findings.length}):`, margin + 4, y);
-            y += 4.5;
-            doc.setFont('helvetica', 'normal');
-            for (const f of findings.slice(0, 10)) {
-              checkPage(8);
-              const sev = (f.severity || 'info').toUpperCase();
-              const sevColor: Record<string, [number, number, number]> = {
-                CRITICAL: [200, 30, 30], HIGH: [200, 80, 30], MEDIUM: [180, 140, 0], LOW: [0, 119, 168], INFO: [100, 100, 100]
-              };
-              const [r, g, b] = sevColor[sev] || sevColor.INFO;
-              doc.setTextColor(r, g, b);
-              doc.setFont('helvetica', 'bold');
-              doc.text(`[${sev}]`, margin + 8, y);
-              doc.setFont('helvetica', 'normal');
-              doc.setTextColor(40);
-              doc.text(` ${f.title}`, margin + 8 + doc.getTextWidth(`[${sev}] `), y);
-              y += 4;
-              if (f.description) {
-                const descLines = doc.splitTextToSize(f.description, textW - 20);
-                doc.setTextColor(80);
-                for (const dl of descLines) {
-                  checkPage();
-                  doc.text(dl, margin + 12, y);
-                  y += 3.8;
-                }
-              }
-              y += 1;
-            }
-          }
-
-          // Red flags
-          const redFlags = sa.red_flags as Array<{ title: string; description: string }> | undefined;
-          if (redFlags && redFlags.length > 0) {
-            y += 2;
-            checkPage(8);
-            doc.setFontSize(8.5);
-            doc.setTextColor(200, 60, 60);
-            doc.setFont('helvetica', 'bold');
-            doc.text(`Red Flags (${redFlags.length}):`, margin + 4, y);
-            y += 4.5;
-            doc.setFont('helvetica', 'normal');
-            for (const rf of redFlags.slice(0, 6)) {
-              checkPage();
-              doc.setTextColor(180, 50, 50);
-              doc.text(`⚑ ${rf.title}`, margin + 8, y);
-              y += 4;
-              if (rf.description) {
-                doc.setTextColor(80);
-                const rfLines = doc.splitTextToSize(rf.description, textW - 20);
-                for (const rl of rfLines) {
-                  checkPage();
-                  doc.text(rl, margin + 12, y);
-                  y += 3.8;
-                }
-              }
-            }
-          }
-
-          // Recommendations
-          const recs = sa.recommendations as string[] | undefined;
-          if (recs && recs.length > 0) {
-            y += 2;
-            checkPage(8);
-            doc.setFontSize(8.5);
-            doc.setTextColor(0, 119, 168);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Recommendations:', margin + 4, y);
-            y += 4.5;
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(50);
-            for (const r of recs.slice(0, 5)) {
-              checkPage();
-              doc.text(`→ ${r}`, margin + 8, y);
-              y += 4;
+            doc.setTextColor(170, 40, 40);
+            doc.text(`>> ${clean(rf.title)}`, M + 8, y); y += 4;
+            if (rf.description) {
+              doc.setTextColor(80);
+              writeLines(rf.description, M + 12, W - 26, 8.5);
             }
           }
         }
 
-        y += 4;
-        checkPage(3);
-        doc.setDrawColor(220);
-        doc.setLineWidth(0.15);
-        doc.line(margin + 4, y, pageW - margin - 4, y);
-        y += 6;
-      }
+        // Recommendations
+        const recs = sa.recommendations as string[] | undefined;
+        if (recs && recs.length > 0) {
+          y += 2; checkPage(8);
+          doc.setFontSize(8.5); doc.setTextColor(0, 100, 140);
+          doc.setFont('helvetica', 'bold');
+          doc.text('Recommendations:', M + 4, y); y += 4.5;
+          doc.setFont('helvetica', 'normal'); doc.setTextColor(50);
+          for (const r of recs.slice(0, 5)) {
+            checkPage();
+            doc.text(`> ${clean(r)}`, M + 8, y); y += 4;
+          }
+        }
 
-      // ── Footer on all pages ──
-      const pageCount = doc.getNumberOfPages();
-      for (let i = 1; i <= pageCount; i++) {
+        // Separator
+        y += 3; checkPage(3);
+        doc.setDrawColor(220); doc.setLineWidth(0.15);
+        doc.line(M + 4, y, pageW - M - 4, y); y += 6;
+      });
+
+      // ── Footer ──
+      const pages = doc.getNumberOfPages();
+      for (let i = 1; i <= pages; i++) {
         doc.setPage(i);
-        doc.setFontSize(7);
-        doc.setTextColor(160);
-        doc.text(`ABYSS AI DD  •  ${projectName}  •  Page ${i}/${pageCount}`, pageW / 2, 290, { align: 'center' });
+        doc.setFontSize(7); doc.setTextColor(160);
+        doc.text(`ABYSS AI DD  -  ${clean(projectName)}  -  Page ${i}/${pages}`, pageW / 2, 290, { align: 'center' });
       }
 
       doc.save(`abyss-${projectName.replace(/\s+/g, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.pdf`);
