@@ -113,7 +113,7 @@ export default function PipelineTracker({ steps, query }: Props) {
       </div>
 
       {/* Step cards — single row, scroll on overflow */}
-      <div className="flex gap-2 max-w-[780px] mx-auto overflow-x-auto pb-2" style={{ scrollbarWidth: 'thin' }}>
+      <div className="flex gap-2 mx-auto overflow-x-auto pb-2 justify-center" style={{ scrollbarWidth: 'thin' }}>
         {steps.map((s, i) => {
           const meta = STEP_META[s.name] || { icon: icons.layout, label: s.name?.replace(/_/g, ' ') };
           const sc = STATUS_COLORS[s.status] || STATUS_COLORS.pending;
