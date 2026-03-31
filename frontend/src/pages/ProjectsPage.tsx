@@ -95,29 +95,35 @@ export default function ProjectsPage() {
               className="glass-deep rounded-[20px] p-6 mb-6 overflow-hidden"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                <input
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  placeholder="Project name *"
-                  className="rounded-xl px-4 py-2.5 text-sm outline-none placeholder:text-doc-text-muted"
-                  style={{ background: 'rgba(255,255,255,0.60)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
-                />
-                <input
-                  value={company}
-                  onChange={e => setCompany(e.target.value)}
-                  placeholder="Company name"
-                  className="rounded-xl px-4 py-2.5 text-sm outline-none placeholder:text-doc-text-muted"
-                  style={{ background: 'rgba(255,255,255,0.60)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
-                />
-                <input
-                  value={industry}
-                  onChange={e => setIndustry(e.target.value)}
-                  placeholder="Industry"
-                  className="rounded-xl px-4 py-2.5 text-sm outline-none placeholder:text-doc-text-muted"
-                  style={{ background: 'rgba(255,255,255,0.60)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
-                />
+                {[
+                  { val: name, set: setName, ph: 'Project name *' },
+                  { val: company, set: setCompany, ph: 'Company name' },
+                  { val: industry, set: setIndustry, ph: 'Industry' },
+                ].map(({ val, set, ph }) => (
+                  <input
+                    key={ph}
+                    value={val}
+                    onChange={e => set(e.target.value)}
+                    placeholder={ph}
+                    className="rounded-xl px-4 py-2.5 text-sm outline-none transition-all placeholder:text-doc-text-muted"
+                    style={{
+                      background: 'rgba(0,78,106,0.20)',
+                      border: '1px solid var(--glass-border)',
+                      color: 'var(--text-primary)',
+                    }}
+                    onFocus={e => {
+                      e.currentTarget.style.border = '1px solid rgba(0,180,216,0.60)';
+                      e.currentTarget.style.boxShadow = '0 0 0 3px rgba(0,180,216,0.12)';
+                    }}
+                    onBlur={e => {
+                      e.currentTarget.style.border = '1px solid var(--glass-border)';
+                      e.currentTarget.style.boxShadow = 'none';
+                    }}
+                  />
+                ))}
               </div>
-              <button onClick={handleCreate} className="pressable rounded-full px-6 py-2 text-sm font-medium" style={{ background: '#800e13', color: '#E8E0E1' }}>
+              <button onClick={handleCreate} className="pressable rounded-full px-6 py-2 text-sm font-medium"
+                style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
                 Create
               </button>
             </motion.div>
