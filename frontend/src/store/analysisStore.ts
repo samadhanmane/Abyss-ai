@@ -62,6 +62,10 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
   loadUser: async () => {
     const token = localStorage.getItem('aidd_token');
+    if (!token) {
+      set({ user: null, isAuthenticated: false });
+      return;
+    }
     if (token === DEMO_TOKEN) {
       set({
         user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'vc_analyst' },
