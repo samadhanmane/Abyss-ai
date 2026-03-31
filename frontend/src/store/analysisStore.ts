@@ -340,16 +340,14 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
             ],
       },
       analytics: {
-        summary: r ? `${r.documents.total} documents analyzed. ${r.coverage.types_found.length} DD categories covered.` : 'Upload documents to begin.',
-        chartData: [
-          { month: 'Documents', revenue: r?.documents.total ?? 0, growth: 0 },
-          { month: 'Indexed', revenue: r?.documents.indexed ?? 0, growth: 0 },
-          { month: 'Pages', revenue: r?.statistics.total_pages ?? 0, growth: 0 },
-        ],
+        summary: r
+          ? `${r.coverage.types_found.length} of 8 due diligence categories covered. ${r.coverage.types_missing.length > 0 ? `Missing: ${r.coverage.types_missing.slice(0, 2).join(', ')}.` : 'Full coverage.'}`
+          : 'Upload documents to begin.',
+        chartData: (r?.coverage.types_found ?? []).map(t => ({ month: t.replace(/\s*\/\s*/g, '/').slice(0, 14), revenue: 1, growth: 0 })),
         kpis: [
           { label: 'Coverage', value: r ? `${r.coverage.score}%` : '0%', trend: (r?.coverage.score ?? 0) >= 60 ? 'up' : 'down' },
           { label: 'Data Quality', value: r ? `${r.data_quality.score}%` : '0%', trend: (r?.data_quality.score ?? 0) >= 80 ? 'up' : 'down' },
-          { label: 'Risk Score', value: r ? `${r.risk.score}` : '0', trend: (r?.risk.score ?? 0) <= 30 ? 'up' : 'down' },
+          { label: 'Failed Docs', value: String(r?.documents.failed ?? 0), trend: (r?.documents.failed ?? 0) === 0 ? 'up' : 'down' },
         ],
       },
       confidence: {
@@ -361,18 +359,18 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       },
       statistics: {
         summary: r
-          ? `${r.statistics.total_chunks} chunks from ${r.documents.total} documents (${r.statistics.total_size_mb} MB).`
+          ? `${r.documents.total} documents (${r.statistics.total_size_mb} MB), ${r.statistics.total_pages} pages extracted into ${r.statistics.total_chunks} searchable chunks.`
           : 'No documents uploaded.',
         distribution: [
-          { range: 'Documents', count: r?.documents.total ?? 0 },
+          { range: 'Uploaded', count: r?.documents.total ?? 0 },
           { range: 'Indexed', count: r?.documents.indexed ?? 0 },
-          { range: 'Pages', count: r?.statistics.total_pages ?? 0 },
-          { range: 'Chunks', count: r?.statistics.total_chunks ?? 0 },
+          { range: 'Processing', count: r?.documents.processing ?? 0 },
+          { range: 'Failed', count: r?.documents.failed ?? 0 },
         ],
         metrics: [
-          { label: 'Total Docs', value: r?.documents.total ?? 0 },
-          { label: 'Indexed', value: r?.documents.indexed ?? 0 },
           { label: 'Total Pages', value: r?.statistics.total_pages ?? 0 },
+          { label: 'Searchable Chunks', value: r?.statistics.total_chunks ?? 0 },
+          { label: 'Avg Pages/Doc', value: r?.statistics.avg_pages_per_doc ?? 0 },
           { label: 'Size (MB)', value: r?.statistics.total_size_mb ?? 0 },
         ],
       },
