@@ -33,11 +33,14 @@ export default function TopBar({ className = '', chatRef }: Props) {
 
   // PDF export
   const [exporting, setExporting] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportProgress, setExportProgress] = useState('');
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const handleExport = useCallback(async () => {
     if (messages.length === 0) return;
     setExporting(true);
+    setExportProgress('Preparing report...');
     try {
       const { default: jsPDF } = await import('jspdf');
       const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -85,6 +88,9 @@ export default function TopBar({ className = '', chatRef }: Props) {
       doc.line(M, y, pageW - M, y);
       y += 6;
 
+      setExportProgress('Building header...');
+      await new Promise(r => setTimeout(r, 100));
+
       // ── Filter: only successful Q&A pairs ──
       const pairs: Array<{ q: string; a: string; sa?: Record<string, unknown> }> = [];
       for (let i = 0; i < messages.length; i++) {
@@ -121,7 +127,11 @@ export default function TopBar({ className = '', chatRef }: Props) {
       }
 
       // ── Q&A ──
-      pairs.forEach((pair, idx) => {
+      for (let idx = 0; idx < pairs.length; idx++) {
+        const pair = pairs[idx];
+        setExportProgress(`Writing Q&A ${idx + 1} of ${pairs.length}...`);
+        await new Promise(r => setTimeout(r, 50));
+
         checkPage(18);
         y += 2;
 
@@ -235,7 +245,10 @@ export default function TopBar({ className = '', chatRef }: Props) {
         y += 3; checkPage(3);
         doc.setDrawColor(220); doc.setLineWidth(0.15);
         doc.line(M + 4, y, pageW - M - 4, y); y += 6;
-      });
+      }
+
+      setExportProgress('Finalizing...');
+      await new Promise(r => setTimeout(r, 100));
 
       // ── Footer ──
       const pages = doc.getNumberOfPages();
@@ -245,11 +258,18 @@ export default function TopBar({ className = '', chatRef }: Props) {
         doc.text(`ABYSS AI DD  -  ${clean(projectName)}  -  Page ${i}/${pages}`, pageW / 2, 290, { align: 'center' });
       }
 
+      setExportProgress('Downloading PDF...');
       doc.save(`abyss-${projectName.replace(/\s+/g, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.pdf`);
+      setExportProgress('Done!');
+      await new Promise(r => setTimeout(r, 800));
     } catch (e) {
       console.error('PDF export failed:', e);
+      setExportProgress('Export failed');
+      await new Promise(r => setTimeout(r, 1500));
     } finally {
       setExporting(false);
+      setShowExportModal(false);
+      setExportProgress('');
     }
   }, [messages, user, currentProject, stats]);
 
@@ -303,11 +323,11 @@ export default function TopBar({ className = '', chatRef }: Props) {
         <button
           type="button"
           className="glass pressable rounded-full px-5 py-[7px] text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)]"
-          onClick={handleExport}
-          disabled={exporting || messages.length === 0}
+          onClick={() => setShowExportModal(true)}
+          disabled={messages.length === 0}
           style={{ opacity: messages.length === 0 ? 0.4 : 1 }}
         >
-          {exporting ? 'Exporting...' : 'Export PDF'}
+          Export PDF
         </button>
 
         <div className="relative">
@@ -343,6 +363,74 @@ export default function TopBar({ className = '', chatRef }: Props) {
           )}
         </div>
       </div>
+
+      {/* Export modal */}
+      {showExportModal && (
+        <div
+          className="fixed inset-0 z-[999] flex items-center justify-center"
+          style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}
+          onClick={() => { if (!exporting) setShowExportModal(false); }}
+        >
+          <div
+            className="glass-deep rounded-2xl p-6 w-[340px]"
+            style={{ border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-lift)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            {!exporting ? (
+              <>
+                <h3 className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text-bright)' }}>
+                  Export Report
+                </h3>
+                <p className="text-[12px] mb-4" style={{ color: 'var(--text-abyss)' }}>
+                  Export {messages.filter(m => m.role === 'user').length} Q&A pairs as PDF with findings, metrics, and recommendations.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleExport}
+                    className="pressable rounded-lg px-5 py-2 text-[12px] font-medium"
+                    style={{ background: 'var(--glow)', color: 'var(--abyss)' }}
+                  >
+                    Export PDF
+                  </button>
+                  <button
+                    onClick={() => setShowExportModal(false)}
+                    className="pressable rounded-lg px-5 py-2 text-[12px] font-medium"
+                    style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid var(--glass-border)', color: 'var(--text-mid)' }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="text-center py-2">
+                <div className="flex items-center justify-center gap-2 mb-3">
+                  <div className="w-[6px] h-[6px] rounded-full dot-1" style={{ background: 'var(--glow)' }} />
+                  <div className="w-[6px] h-[6px] rounded-full dot-2" style={{ background: 'var(--glow)' }} />
+                  <div className="w-[6px] h-[6px] rounded-full dot-3" style={{ background: 'var(--glow)' }} />
+                </div>
+                <p className="text-[13px] font-medium" style={{ color: 'var(--text-bright)' }}>
+                  {exportProgress}
+                </p>
+                <div className="mt-3 h-[3px] rounded-full overflow-hidden" style={{ background: 'rgba(0,180,216,0.12)' }}>
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      background: 'linear-gradient(90deg, var(--glow), var(--ray))',
+                      width: exportProgress === 'Done!' ? '100%'
+                        : exportProgress.includes('Finalizing') ? '90%'
+                        : exportProgress.includes('Writing') ? '60%'
+                        : exportProgress.includes('Building') ? '30%'
+                        : exportProgress.includes('Preparing') ? '10%'
+                        : '50%',
+                      transition: 'width 0.4s ease',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 }
