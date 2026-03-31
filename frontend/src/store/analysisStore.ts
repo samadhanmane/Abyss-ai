@@ -351,11 +351,13 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
         ],
       },
       confidence: {
-        overall: r?.coverage.score ?? 0,
-        summary: r?.coverage.summary || 'No documents analyzed yet.',
-        subcategories: (r?.coverage.types_found ?? []).slice(0, 4).map(t => ({
-          label: t, value: 1,
-        })),
+        overall: r?.data_quality.score ?? 0,
+        summary: r?.data_quality.summary || 'No documents analyzed yet.',
+        subcategories: [
+          { label: 'Indexed', value: r?.documents.indexed ?? 0 },
+          { label: 'Failed', value: r?.documents.failed ?? 0 },
+          { label: 'Processing', value: r?.documents.processing ?? 0 },
+        ].filter(s => s.value > 0),
       },
       statistics: {
         summary: r
