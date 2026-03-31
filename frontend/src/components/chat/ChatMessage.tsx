@@ -12,7 +12,7 @@ export default function ChatMessage({ message }: Props) {
   const isUser = message.role === 'user';
   const sa = message.graphData as unknown as SA | undefined;
   const hasFindings = !isUser && sa && ((sa.findings?.length ?? 0) > 0 || (sa.red_flags?.length ?? 0) > 0);
-  const [showDetails, setShowDetails] = useState(false);
+  const [showDetails, setShowDetails] = useState(true);
   const [showRaw, setShowRaw] = useState(false);
 
   if (isUser) {
