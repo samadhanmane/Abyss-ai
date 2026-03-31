@@ -125,8 +125,8 @@ export default function PipelineTracker({ steps, query }: Props) {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.08 }}
-              className="rounded-[14px] p-3 text-center shrink-0"
-              style={{ background: sc.bg, border: `1px solid ${sc.border}`, minWidth: 90, flex: '1 0 auto' }}
+              className="rounded-[14px] p-3 text-center"
+              style={{ background: sc.bg, border: `1px solid ${sc.border}`, width: 95, minWidth: 95, maxWidth: 95 }}
             >
               <div className="mb-1.5 flex justify-center" style={{ color: sc.text }}>{meta.icon}</div>
               <div className="text-[11px] font-display font-semibold" style={{ color: sc.text }}>{meta.label}</div>
