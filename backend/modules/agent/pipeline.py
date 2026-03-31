@@ -144,6 +144,13 @@ ROLE_PROMPTS = {
         "customer segmentation, pricing power, geographic expansion potential, "
         "and strategic risks to the investment thesis."
     ),
+    "tax_strategist": (
+        "You are a tax strategist reviewing tax implications. Focus on: "
+        "corporate tax structure, transfer pricing risks, tax loss carry-forwards, "
+        "deferred tax liabilities, cross-border tax exposure, withholding tax risks, "
+        "R&D tax credits, permanent establishment risks, VAT/GST compliance, "
+        "and any aggressive tax positions that could trigger audits or penalties."
+    ),
 }
 
 BASE_RULES = """

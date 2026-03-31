@@ -51,6 +51,7 @@ class UserRole(str, enum.Enum):
     CORP_LAWYER = "corp_lawyer"
     OPS_EXPERT = "ops_expert"
     STRATEGY_CONSULTANT = "strategy_consultant"
+    TAX_STRATEGIST = "tax_strategist"
 
 
 class DocStatus(str, enum.Enum):
