@@ -25,7 +25,7 @@ export default function RiskSummaryCard({ score, level, summary, categories, isL
   };
 
   return (
-    <div className="glass floaty scan-line rounded-[20px] p-[22px] relative overflow-hidden">
+    <div className="glass floaty scan-line rounded-[20px] p-[22px] relative overflow-hidden h-full">
       {isLoading ? (
         <BlockSkeleton />
       ) : (

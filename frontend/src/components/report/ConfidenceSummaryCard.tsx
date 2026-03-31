@@ -18,7 +18,7 @@ export default function ConfidenceSummaryCard({ overall, summary, subcategories,
   const summaryTrunc = summary.split(/\s+/).filter(Boolean).slice(0, 12).join(' ');
 
   return (
-    <div className="glass floaty scan-line rounded-[20px] p-[22px] relative overflow-hidden">
+    <div className="glass floaty scan-line rounded-[20px] p-[22px] relative overflow-hidden h-full">
       {isLoading ? (
         <BlockSkeleton />
       ) : (

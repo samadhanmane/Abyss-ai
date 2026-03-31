@@ -68,15 +68,16 @@ export default function ReportSection() {
       >
         REPORT OVERVIEW
       </p>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4" style={{ alignItems: 'stretch' }}>
         {cards.map((card, i) => (
           <motion.div
             key={i}
             initial={{ opacity: 0, y: 22, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.42, delay: i * 0.1, ease: [0.34, 1.56, 0.64, 1] }}
+            className="flex"
           >
-            {card}
+            <div className="flex-1">{card}</div>
           </motion.div>
         ))}
       </div>
