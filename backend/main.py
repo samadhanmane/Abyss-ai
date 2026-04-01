@@ -1596,6 +1596,70 @@ Output ONLY valid JSON.""", max_tokens=1500)
     }
 
 
+@app.get("/api/suggestions/{project_id}")
+async def get_suggestions(project_id: str, db: AsyncSession = Depends(get_db)):
+    """Generate 3 smart query suggestions based on uploaded documents."""
+    # Get sample chunks from this project
+    chunks_result = await db.execute(
+        select(Chunk.text, Document.original_name)
+        .join(Document, Chunk.document_id == Document.id)
+        .where(Chunk.project_id == project_id)
+        .order_by(func.random())
+        .limit(6)
+    )
+    samples = chunks_result.all()
+
+    if not samples:
+        return {"suggestions": [
+            "Upload documents to get started with analysis",
+            "What key risks should I look for?",
+            "Summarize the main findings",
+        ]}
+
+    # Get document names for context
+    docs_result = await db.execute(
+        select(Document.original_name).where(Document.project_id == project_id).limit(10)
+    )
+    doc_names = [r[0] for r in docs_result.all()]
+
+    context = "\n".join(f"[{row.original_name}]: {row.text[:300]}" for row in samples)
+
+    try:
+        from backend.modules.agent.pipeline import llm_call
+        response = await asyncio.to_thread(llm_call, None, f"""Based on these document excerpts from a due diligence data room, suggest exactly 3 specific, actionable questions a user should ask.
+
+Documents: {', '.join(doc_names[:5])}
+
+Sample content:
+{context}
+
+Rules:
+- Questions must be specific to the actual data (not generic)
+- Mix of factual lookups and analytical questions
+- Keep each question under 60 characters
+- Return ONLY a JSON array of 3 strings, no markdown
+
+Example: ["What is the total revenue for 2024?", "Are there any related-party transactions?", "Compare gross margins across segments"]""", max_tokens=300)
+
+        text = response.strip()
+        if text.startswith("```"):
+            text = text.split("```")[1]
+            if text.startswith("json"):
+                text = text[4:]
+        suggestions = json.loads(text)
+        if isinstance(suggestions, list) and len(suggestions) >= 3:
+            return {"suggestions": [str(s) for s in suggestions[:3]]}
+    except Exception as e:
+        logger.warning(f"Suggestion generation failed: {e}")
+
+    # Fallback
+    return {"suggestions": [
+        f"Summarize key findings from {doc_names[0]}" if doc_names else "Summarize the uploaded documents",
+        "What are the main risk factors?",
+        "What financial metrics stand out?",
+    ]}
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "version": "2.0.0"}

@@ -450,6 +450,12 @@ export async function apiDocumentReport(projectId: string): Promise<DocumentRepo
   return request(`/stats/project/${projectId}/report`);
 }
 
+// ── Suggestions ──────────────────────────────────────
+
+export async function apiGetSuggestions(projectId: string): Promise<{ suggestions: string[] }> {
+  return request(`/suggestions/${projectId}`);
+}
+
 // ── Pipeline tracker ──────────────────────────────────
 
 export async function apiPipelineStatus(queryId: string): Promise<PipelineStep[]> {
