@@ -98,6 +98,60 @@ export default function ChatSection() {
                 Ask anything about your uploaded documents
               </p>
             )}
+
+            {/* Preset analyses */}
+            <div className="mt-6 w-full max-w-[500px]">
+              <p className="text-[11px] uppercase tracking-[0.12em] mb-3 text-center" style={{ color: 'var(--text-abyss)' }}>
+                Preset Analysis
+              </p>
+              <div className="flex gap-2 justify-center flex-wrap">
+                {[
+                  {
+                    label: 'SWOT Analysis',
+                    query: 'Perform a comprehensive SWOT analysis based on all uploaded documents. Identify specific Strengths, Weaknesses, Opportunities, and Threats with evidence and citations from the documents. Rate each factor by impact (high/medium/low).',
+                    icon: (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                        <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/>
+                      </svg>
+                    ),
+                  },
+                  {
+                    label: 'Sentiment Analysis',
+                    query: 'Analyze the overall sentiment across all uploaded documents. Identify positive, negative, and neutral language patterns. Flag any concerning tone shifts, overly optimistic claims, or hedging language. Provide specific quotes with citations.',
+                    icon: (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                        <circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>
+                      </svg>
+                    ),
+                  },
+                  {
+                    label: 'Legal Clause Sentiment',
+                    query: 'Perform a sentiment analysis specifically on legal clauses, terms, and contractual language in the uploaded documents. Identify favorable vs unfavorable clauses, unusual or aggressive terms, hidden liabilities, change-of-control provisions, and any clauses that could be deal-breakers. Rate each clause as favorable, neutral, or unfavorable.',
+                    icon: (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                        <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+                      </svg>
+                    ),
+                  },
+                ].map((preset, i) => (
+                  <button
+                    key={i}
+                    onClick={() => handleSuggestion(preset.query)}
+                    className="glass pressable rounded-xl px-4 py-2.5 flex items-center gap-2 transition-all hover:border-[rgba(0,180,216,0.35)]"
+                    style={{
+                      border: '1px solid var(--glass-border)',
+                      color: 'var(--glow)',
+                      fontSize: 11,
+                      fontFamily: 'DM Sans',
+                      fontWeight: 500,
+                    }}
+                  >
+                    {preset.icon}
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
