@@ -1678,13 +1678,13 @@ async def run_preset_analysis(
         .join(Document, Chunk.document_id == Document.id)
         .where(Chunk.project_id == project_id)
         .order_by(func.random())
-        .limit(15)
+        .limit(10)
     )
     samples = chunks_result.all()
     if not samples:
         raise HTTPException(400, "No documents indexed in this project yet")
 
-    context = "\n\n---\n\n".join(f"[{r.original_name}]\n{r.text[:800]}" for r in samples)
+    context = "\n\n---\n\n".join(f"[{r.original_name}]\n{r.text[:500]}" for r in samples)
 
     from backend.modules.agent.pipeline import llm_call
 
@@ -1741,18 +1741,37 @@ Be specific to actual legal language found. If no legal docs found, note that.""
     if analysis_type not in prompts:
         raise HTTPException(400, f"Unknown analysis type: {analysis_type}. Use: swot, sentiment, legal-sentiment")
 
-    try:
-        response = await asyncio.to_thread(llm_call, None, prompts[analysis_type], max_tokens=3000)
-        text = response.strip()
-        if text.startswith("```"):
-            text = text.split("```")[1]
-            if text.startswith("json"):
-                text = text[4:]
-        data = json.loads(text)
-        return {"type": analysis_type, "data": data}
-    except Exception as e:
-        logger.error(f"Preset analysis failed: {e}")
-        raise HTTPException(500, f"Analysis failed: {str(e)}")
+    def parse_json(raw: str) -> dict:
+        text = raw.strip()
+        # Strip markdown fences
+        if "```" in text:
+            parts = text.split("```")
+            for part in parts:
+                p = part.strip()
+                if p.startswith("json"):
+                    p = p[4:].strip()
+                if p.startswith("{"):
+                    return json.loads(p)
+        # Find first { to last }
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1:
+            return json.loads(text[start:end + 1])
+        return json.loads(text)
+
+    # Try up to 2 times
+    for attempt in range(2):
+        try:
+            response = await asyncio.to_thread(llm_call, None, prompts[analysis_type], max_tokens=3000)
+            data = parse_json(response)
+            return {"type": analysis_type, "data": data}
+        except json.JSONDecodeError as e:
+            logger.warning(f"Analysis JSON parse failed (attempt {attempt + 1}): {e}")
+            if attempt == 1:
+                raise HTTPException(500, f"Analysis returned invalid format. Please try again.")
+        except Exception as e:
+            logger.error(f"Preset analysis failed: {e}")
+            raise HTTPException(500, f"Analysis failed: {str(e)}")
 
 
 @app.get("/health")
