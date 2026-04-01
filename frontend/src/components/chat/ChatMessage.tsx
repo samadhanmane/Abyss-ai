@@ -18,11 +18,55 @@ export default function ChatMessage({ message }: Props) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(message.text).then(() => {
+    let text = message.text + '\n';
+
+    if (sa) {
+      // Metrics
+      if (sa.metrics && sa.metrics.length > 0) {
+        text += '\nKey Metrics:\n';
+        sa.metrics.forEach(m => { text += `  ${m.label}: ${m.value}\n`; });
+      }
+      // Confidence
+      if (sa.confidence != null && sa.confidence > 0) {
+        text += `\nConfidence: ${sa.confidence}%\n`;
+      }
+      // Findings
+      if (sa.findings && sa.findings.length > 0) {
+        text += `\nFindings (${sa.findings.length}):\n`;
+        sa.findings.forEach(f => {
+          text += `  [${(f.severity || 'info').toUpperCase()}] ${f.title}\n`;
+          if (f.description) text += `    ${f.description}\n`;
+          if (f.source) text += `    Source: ${f.source.file}, Page ${f.source.page}\n`;
+        });
+      }
+      // Red flags
+      if (sa.red_flags && sa.red_flags.length > 0) {
+        text += `\nRed Flags (${sa.red_flags.length}):\n`;
+        sa.red_flags.forEach(rf => {
+          text += `  >> ${rf.title}\n`;
+          if (rf.description) text += `    ${rf.description}\n`;
+        });
+      }
+      // Recommendations
+      if (sa.recommendations && sa.recommendations.length > 0) {
+        text += '\nRecommendations:\n';
+        sa.recommendations.forEach(r => { text += `  > ${r}\n`; });
+      }
+      // Sources
+      if (sa.sources && sa.sources.length > 0) {
+        text += '\nSources:\n';
+        sa.sources.forEach(s => {
+          const name = s.file || s.filename || 'Unknown';
+          text += `  ${name}${s.page != null ? `, Page ${s.page}` : ''}\n`;
+        });
+      }
+    }
+
+    navigator.clipboard.writeText(text.trim()).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
-  }, [message.text]);
+  }, [message.text, sa]);
 
   if (isUser) {
     return (
