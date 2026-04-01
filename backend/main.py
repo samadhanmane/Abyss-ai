@@ -1660,6 +1660,101 @@ Example: ["What is the total revenue for 2024?", "Are there any related-party tr
     ]}
 
 
+# ══════════════════════════════════════════════════════
+# PRESET ANALYSES
+# ══════════════════════════════════════════════════════
+
+@app.get("/api/analysis/{project_id}/{analysis_type}")
+async def run_preset_analysis(
+    project_id: str,
+    analysis_type: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Run a preset analysis (swot, sentiment, legal-sentiment) and return structured data."""
+    # Get chunks
+    chunks_result = await db.execute(
+        select(Chunk.text, Document.original_name)
+        .join(Document, Chunk.document_id == Document.id)
+        .where(Chunk.project_id == project_id)
+        .order_by(func.random())
+        .limit(15)
+    )
+    samples = chunks_result.all()
+    if not samples:
+        raise HTTPException(400, "No documents indexed in this project yet")
+
+    context = "\n\n---\n\n".join(f"[{r.original_name}]\n{r.text[:800]}" for r in samples)
+
+    from backend.modules.agent.pipeline import llm_call
+
+    prompts = {
+        "swot": f"""Perform a SWOT analysis based on these document excerpts.
+
+DOCUMENTS:
+{context}
+
+Return ONLY valid JSON (no markdown):
+{{
+    "strengths": [{{"point": "specific strength", "evidence": "quote or fact from doc", "impact": "high|medium|low"}}],
+    "weaknesses": [{{"point": "specific weakness", "evidence": "quote or fact", "impact": "high|medium|low"}}],
+    "opportunities": [{{"point": "specific opportunity", "evidence": "quote or fact", "impact": "high|medium|low"}}],
+    "threats": [{{"point": "specific threat", "evidence": "quote or fact", "impact": "high|medium|low"}}]
+}}
+Each category should have 2-5 items. Be specific to the actual data, not generic.""",
+
+        "sentiment": f"""Analyze the sentiment across these document excerpts.
+
+DOCUMENTS:
+{context}
+
+Return ONLY valid JSON (no markdown):
+{{
+    "overall_sentiment": "positive|negative|neutral|mixed",
+    "score": 0-100,
+    "summary": "2-3 sentence overview",
+    "positive_signals": [{{"text": "quote from doc", "source": "filename", "category": "financial|operational|strategic|market"}}],
+    "negative_signals": [{{"text": "quote from doc", "source": "filename", "category": "financial|operational|strategic|market"}}],
+    "neutral_observations": [{{"text": "observation", "source": "filename"}}],
+    "tone_flags": [{{"flag": "description of concerning language pattern", "example": "quote"}}]
+}}
+Include 3-6 items per category. Use actual quotes from documents.""",
+
+        "legal-sentiment": f"""Analyze the sentiment of legal clauses and contractual language in these documents.
+
+DOCUMENTS:
+{context}
+
+Return ONLY valid JSON (no markdown):
+{{
+    "overall_rating": "favorable|neutral|unfavorable|mixed",
+    "risk_score": 0-100,
+    "summary": "2-3 sentence overview of legal position",
+    "favorable_clauses": [{{"clause": "clause name/type", "description": "what it says", "benefit": "why it's favorable"}}],
+    "unfavorable_clauses": [{{"clause": "clause name/type", "description": "what it says", "risk": "why it's concerning"}}],
+    "deal_breakers": [{{"clause": "clause name", "description": "why this could kill the deal"}}],
+    "missing_protections": [{{"protection": "what's missing", "risk": "potential consequence"}}]
+}}
+Be specific to actual legal language found. If no legal docs found, note that.""",
+    }
+
+    if analysis_type not in prompts:
+        raise HTTPException(400, f"Unknown analysis type: {analysis_type}. Use: swot, sentiment, legal-sentiment")
+
+    try:
+        response = await asyncio.to_thread(llm_call, None, prompts[analysis_type], max_tokens=3000)
+        text = response.strip()
+        if text.startswith("```"):
+            text = text.split("```")[1]
+            if text.startswith("json"):
+                text = text[4:]
+        data = json.loads(text)
+        return {"type": analysis_type, "data": data}
+    except Exception as e:
+        logger.error(f"Preset analysis failed: {e}")
+        raise HTTPException(500, f"Analysis failed: {str(e)}")
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "version": "2.0.0"}

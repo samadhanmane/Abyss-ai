@@ -450,6 +450,12 @@ export async function apiDocumentReport(projectId: string): Promise<DocumentRepo
   return request(`/stats/project/${projectId}/report`);
 }
 
+// ── Preset Analysis ──────────────────────────────────
+
+export async function apiRunAnalysis(projectId: string, type: 'swot' | 'sentiment' | 'legal-sentiment'): Promise<{ type: string; data: Record<string, unknown> }> {
+  return request(`/analysis/${projectId}/${type}`);
+}
+
 // ── Suggestions ──────────────────────────────────────
 
 export async function apiGetSuggestions(projectId: string): Promise<{ suggestions: string[] }> {
