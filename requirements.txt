@@ -25,6 +25,7 @@ pandas==2.2.3
 
 # Auth
 google-auth>=2.0.0
+resend>=2.0.0
 
 # Cloud Storage & Cache
 supabase>=2.0.0

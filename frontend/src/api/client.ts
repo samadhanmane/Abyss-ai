@@ -46,6 +46,31 @@ export async function apiLogin(email: string, password: string): Promise<AuthRes
   });
 }
 
+export async function apiVerifyEmail(token: string): Promise<{ verified: boolean; email: string }> {
+  return request(`/auth/verify-email?token=${encodeURIComponent(token)}`);
+}
+
+export async function apiResendVerification(email: string): Promise<{ sent: boolean }> {
+  return request('/auth/resend-verification', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function apiForgotPassword(email: string): Promise<{ sent: boolean }> {
+  return request('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function apiResetPassword(token: string, newPassword: string): Promise<{ reset: boolean }> {
+  return request('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+}
+
 export async function apiGoogleAuth(googleToken: string): Promise<AuthResponse> {
   return request('/auth/google', {
     method: 'POST',

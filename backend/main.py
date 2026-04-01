@@ -6,7 +6,7 @@ import os
 import uuid
 import json
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Optional
 
@@ -108,20 +108,102 @@ async def register(req: RegisterReq, db: AsyncSession = Depends(get_db)):
     existing = await db.execute(select(User).where(User.email == req.email))
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Email already registered")
+
+    verification_token = str(uuid.uuid4())
     user = User(
         email=req.email,
         hashed_password=hash_pw(req.password),
         full_name=req.full_name,
         role=req.role,
+        is_verified=False,
+        verification_token=verification_token,
     )
     db.add(user)
     await db.flush()
     await db.refresh(user)
+
+    # Send verification email (non-blocking)
+    from backend.core.email import send_verification_email
+    await asyncio.to_thread(send_verification_email, user.email, user.full_name, verification_token)
+
     token = create_token({"sub": str(user.id), "role": user.role.value})
     return {
         "token": token,
-        "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value}
+        "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value,
+                 "is_verified": False},
+        "message": "Verification email sent. Please check your inbox."
     }
+
+@app.get("/api/auth/verify-email")
+async def verify_email(token: str, db: AsyncSession = Depends(get_db)):
+    """Verify user's email via token from the verification link."""
+    result = await db.execute(select(User).where(User.verification_token == token))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(400, "Invalid or expired verification link")
+    user.is_verified = True
+    user.verification_token = None
+    await db.flush()
+    return {"verified": True, "email": user.email}
+
+@app.post("/api/auth/resend-verification")
+async def resend_verification(email: str = Body(..., embed=True), db: AsyncSession = Depends(get_db)):
+    """Resend verification email."""
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalar_one_or_none()
+    if not user:
+        return {"sent": True}  # Don't reveal if email exists
+    if user.is_verified:
+        return {"sent": True, "message": "Already verified"}
+
+    new_token = str(uuid.uuid4())
+    user.verification_token = new_token
+    await db.flush()
+
+    from backend.core.email import send_verification_email
+    await asyncio.to_thread(send_verification_email, user.email, user.full_name, new_token)
+    return {"sent": True}
+
+class ForgotPasswordReq(BaseModel):
+    email: str
+
+@app.post("/api/auth/forgot-password")
+async def forgot_password(req: ForgotPasswordReq, db: AsyncSession = Depends(get_db)):
+    """Send password reset email."""
+    result = await db.execute(select(User).where(User.email == req.email))
+    user = result.scalar_one_or_none()
+    # Always return success to not reveal if email exists
+    if not user:
+        return {"sent": True}
+
+    reset_token = str(uuid.uuid4())
+    user.reset_token = reset_token
+    user.reset_token_expires = datetime.now(timezone.utc) + timedelta(hours=1)
+    await db.flush()
+
+    from backend.core.email import send_reset_email
+    await asyncio.to_thread(send_reset_email, user.email, user.full_name, reset_token)
+    return {"sent": True}
+
+class ResetPasswordReq(BaseModel):
+    token: str
+    new_password: str
+
+@app.post("/api/auth/reset-password")
+async def reset_password(req: ResetPasswordReq, db: AsyncSession = Depends(get_db)):
+    """Reset password using token from email."""
+    result = await db.execute(select(User).where(User.reset_token == req.token))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(400, "Invalid or expired reset link")
+    if user.reset_token_expires and user.reset_token_expires < datetime.now(timezone.utc):
+        raise HTTPException(400, "Reset link has expired. Please request a new one.")
+
+    user.hashed_password = hash_pw(req.new_password)
+    user.reset_token = None
+    user.reset_token_expires = None
+    await db.flush()
+    return {"reset": True}
 
 @app.post("/api/auth/login")
 async def login(req: LoginReq, db: AsyncSession = Depends(get_db)):
@@ -132,7 +214,8 @@ async def login(req: LoginReq, db: AsyncSession = Depends(get_db)):
     token = create_token({"sub": str(user.id), "role": user.role.value})
     return {
         "token": token,
-        "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value}
+        "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value,
+                 "is_verified": getattr(user, 'is_verified', True)}
     }
 
 class GoogleAuthReq(BaseModel):
@@ -185,7 +268,8 @@ async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
 
 @app.get("/api/auth/me")
 async def me(user: User = Depends(get_current_user)):
-    return {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value}
+    return {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value,
+            "is_verified": getattr(user, 'is_verified', True)}
 
 @app.put("/api/auth/role")
 async def update_role(role: str = Body(embed=False), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):

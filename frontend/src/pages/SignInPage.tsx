@@ -136,13 +136,13 @@ export default function SignInPage() {
                   >
                     Password
                   </label>
-                  <a
-                    href="#"
+                  <Link
+                    to="/forgot-password"
                     className="text-[12px] transition-colors hover:opacity-80"
                     style={{ color: 'var(--teal)' }}
                   >
                     Forgot password?
-                  </a>
+                  </Link>
                 </div>
                 <div className="relative">
                   <input
