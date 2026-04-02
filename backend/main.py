@@ -80,7 +80,7 @@ class RegisterReq(BaseModel):
     email: str
     password: str
     full_name: str
-    role: UserRole = UserRole.VC_ANALYST
+    role: UserRole = UserRole.BUY_SIDE
 
 class LoginReq(BaseModel):
     email: str
@@ -255,7 +255,7 @@ async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
             email=email,
             hashed_password=hash_pw(os.urandom(32).hex()),  # random password for OAuth users
             full_name=name,
-            role=UserRole.VC_ANALYST,
+            role=UserRole.BUY_SIDE,
         )
         db.add(user)
         await db.flush()
