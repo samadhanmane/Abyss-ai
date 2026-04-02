@@ -865,6 +865,145 @@ async def request_list_summary(project_id: str, db: AsyncSession = Depends(get_d
     }
 
 
+@app.get("/api/audit/project/{project_id}")
+async def run_audit(
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cross-check uploaded documents against the request list. Find gaps."""
+    # Get all request items
+    req_result = await db.execute(
+        select(RequestItem).where(RequestItem.project_id == project_id).order_by(RequestItem.workstream)
+    )
+    request_items = req_result.scalars().all()
+
+    # Get all indexed documents with their chunks
+    doc_result = await db.execute(
+        select(Document).where(Document.project_id == project_id, Document.status == DocStatus.INDEXED)
+    )
+    docs = doc_result.scalars().all()
+
+    if not request_items:
+        return {"status": "no_requests", "message": "No request list items found. Create a request list first.", "items": [], "summary": {}}
+
+    # Get sample text from each doc for matching
+    doc_previews = {}
+    for d in docs:
+        chunks = (await db.execute(
+            select(Chunk.text).where(Chunk.document_id == d.id).limit(3)
+        )).scalars().all()
+        doc_previews[str(d.id)] = {
+            "name": d.original_name,
+            "workstream": d.workstream.value if d.workstream else "general",
+            "preview": " ".join(c[:200] for c in chunks)[:600],
+        }
+
+    # Use LLM to match request items against available documents
+    doc_summary = "\n".join(
+        f"- {dp['name']} (workstream: {dp['workstream']}): {dp['preview'][:150]}"
+        for dp in doc_previews.values()
+    )
+
+    request_summary = "\n".join(
+        f"{i+1}. [{ri.workstream.value}] {ri.audit_field}: {ri.question}"
+        for i, ri in enumerate(request_items)
+    )
+
+    from backend.modules.agent.pipeline import llm_call
+
+    try:
+        response = await asyncio.to_thread(llm_call, None, f"""You are auditing a due diligence data room.
+Compare the REQUEST LIST against the AVAILABLE DOCUMENTS and determine which requests are satisfied, partially satisfied, or missing.
+
+REQUEST LIST:
+{request_summary[:2000]}
+
+AVAILABLE DOCUMENTS:
+{doc_summary[:2000]}
+
+For each request item (by number), determine:
+- "satisfied": document clearly covers this request
+- "partial": some relevant data exists but incomplete
+- "missing": no document addresses this request
+- "reason": brief explanation
+
+Return ONLY valid JSON array:
+[
+  {{"item_number": 1, "status": "satisfied|partial|missing", "matched_doc": "filename or null", "reason": "brief explanation"}}
+]""", max_tokens=2000)
+
+        text = response.strip()
+        if "```" in text:
+            for part in text.split("```"):
+                p = part.strip()
+                if p.startswith("json"): p = p[4:].strip()
+                if p.startswith("["): text = p; break
+        start = text.find("[")
+        end = text.rfind("]")
+        if start != -1 and end != -1:
+            text = text[start:end + 1]
+        audit_results = json.loads(text)
+    except Exception as e:
+        logger.error(f"Audit failed: {e}")
+        # Fallback: basic matching by name/workstream
+        audit_results = []
+        for i, ri in enumerate(request_items):
+            matched = any(
+                ri.workstream.value in dp.get("workstream", "") or
+                ri.audit_field.lower() in dp.get("name", "").lower()
+                for dp in doc_previews.values()
+            )
+            audit_results.append({
+                "item_number": i + 1,
+                "status": "satisfied" if ri.status.value in ("approved", "reviewed") else ("partial" if matched else "missing"),
+                "matched_doc": None,
+                "reason": "Matched by workstream/name" if matched else "No matching document found",
+            })
+
+    # Build response
+    items_out = []
+    for i, ri in enumerate(request_items):
+        audit = next((a for a in audit_results if a.get("item_number") == i + 1), None)
+        items_out.append({
+            "request_id": str(ri.id),
+            "workstream": ri.workstream.value,
+            "audit_field": ri.audit_field,
+            "question": ri.question,
+            "request_status": ri.status.value,
+            "audit_status": audit.get("status", "missing") if audit else "missing",
+            "matched_doc": audit.get("matched_doc") if audit else None,
+            "reason": audit.get("reason", "") if audit else "",
+        })
+
+    satisfied = sum(1 for x in items_out if x["audit_status"] == "satisfied")
+    partial = sum(1 for x in items_out if x["audit_status"] == "partial")
+    missing = sum(1 for x in items_out if x["audit_status"] == "missing")
+    total = len(items_out)
+
+    return {
+        "status": "complete",
+        "items": items_out,
+        "summary": {
+            "total": total,
+            "satisfied": satisfied,
+            "partial": partial,
+            "missing": missing,
+            "score": round(((satisfied + partial * 0.5) / max(total, 1)) * 100),
+            "by_workstream": {
+                ws: {
+                    "satisfied": sum(1 for x in items_out if x["workstream"] == ws and x["audit_status"] == "satisfied"),
+                    "partial": sum(1 for x in items_out if x["workstream"] == ws and x["audit_status"] == "partial"),
+                    "missing": sum(1 for x in items_out if x["workstream"] == ws and x["audit_status"] == "missing"),
+                }
+                for ws in set(x["workstream"] for x in items_out)
+            },
+        },
+        "documents_count": len(docs),
+        "requests_count": total,
+    }
+
+
 class ImportRequestListReq(BaseModel):
     project_id: str
     text: str

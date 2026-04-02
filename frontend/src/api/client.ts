@@ -547,6 +547,28 @@ export async function apiRequestSummary(projectId: string): Promise<{ total: num
   return request(`/requests/project/${projectId}/summary`);
 }
 
+// ── Audit ────────────────────────────────────────────
+
+export interface AuditItem {
+  request_id: string; workstream: string; audit_field: string; question: string;
+  request_status: string; audit_status: string; matched_doc: string | null; reason: string;
+}
+
+export interface AuditResult {
+  status: string;
+  items: AuditItem[];
+  summary: {
+    total: number; satisfied: number; partial: number; missing: number; score: number;
+    by_workstream: Record<string, { satisfied: number; partial: number; missing: number }>;
+  };
+  documents_count: number;
+  requests_count: number;
+}
+
+export async function apiRunAudit(projectId: string): Promise<AuditResult> {
+  return request(`/audit/project/${projectId}`);
+}
+
 // ── Preset Analysis ──────────────────────────────────
 
 export async function apiRunAnalysis(projectId: string, type: 'swot' | 'sentiment' | 'legal-sentiment'): Promise<{ type: string; data: Record<string, unknown> }> {
