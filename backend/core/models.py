@@ -136,6 +136,18 @@ class ProjectMember(Base):
     joined_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
+# ── Folders (Data Room) ──────────────────────────────
+
+class Folder(Base):
+    __tablename__ = "folders"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    parent_id = Column(GUID(), ForeignKey("folders.id"), nullable=True)  # null = root level
+    created_by = Column(GUID(), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 # ── Request List (DD Request Items) ───────────────────
 
 class RequestItem(Base):
@@ -166,6 +178,7 @@ class Document(Base):
     file_size = Column(BigInteger)
     mime_type = Column(String(100))
     workstream = Column(SQLEnum(Workstream, values_callable=lambda e: [m.value for m in e]), default=Workstream.GENERAL)
+    folder_id = Column(GUID(), ForeignKey("folders.id"), nullable=True)
     request_item_id = Column(GUID(), ForeignKey("request_items.id"), nullable=True)
     status = Column(SQLEnum(DocStatus, values_callable=lambda e: [m.value for m in e]), default=DocStatus.UPLOADED)
     page_count = Column(Integer)

@@ -28,7 +28,7 @@ from backend.core.storage import upload_file, download_to_temp, delete_file
 from backend.core.models import (
     User, UserRole, Project, ProjectMember, Document, DocStatus, Chunk,
     Conversation, Query, QueryStatus, PipelineStep, AuditLog,
-    RequestItem, RequestStatus, Workstream
+    RequestItem, RequestStatus, Workstream, Folder
 )
 
 settings = get_settings()
@@ -836,6 +836,86 @@ async def request_list_summary(project_id: str, db: AsyncSession = Depends(get_d
 
 
 # ══════════════════════════════════════════════════════
+# FOLDER ROUTES (Data Room)
+# ══════════════════════════════════════════════════════
+
+class FolderCreate(BaseModel):
+    project_id: str
+    name: str
+    parent_id: Optional[str] = None
+
+@app.post("/api/folders")
+async def create_folder(req: FolderCreate, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    folder = Folder(project_id=req.project_id, name=req.name, parent_id=req.parent_id, created_by=user.id)
+    db.add(folder)
+    await db.flush()
+    await db.refresh(folder)
+    return {"id": str(folder.id), "name": folder.name, "parent_id": str(folder.parent_id) if folder.parent_id else None}
+
+@app.get("/api/folders/project/{project_id}")
+async def list_folders(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(Folder).where(Folder.project_id == project_id).order_by(Folder.name)
+    )
+    folders = result.scalars().all()
+    # Count docs per folder
+    out = []
+    for f in folders:
+        doc_count = (await db.execute(
+            select(func.count(Document.id)).where(Document.folder_id == f.id)
+        )).scalar() or 0
+        out.append({
+            "id": str(f.id), "name": f.name,
+            "parent_id": str(f.parent_id) if f.parent_id else None,
+            "doc_count": doc_count,
+            "created_at": f.created_at.isoformat(),
+        })
+    return out
+
+@app.put("/api/folders/{folder_id}")
+async def rename_folder(folder_id: str, name: str = Body(..., embed=True), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Folder).where(Folder.id == folder_id))
+    folder = result.scalar_one_or_none()
+    if not folder:
+        raise HTTPException(404, "Folder not found")
+    folder.name = name
+    await db.flush()
+    return {"id": str(folder.id), "name": folder.name}
+
+@app.delete("/api/folders/{folder_id}")
+async def delete_folder(folder_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Folder).where(Folder.id == folder_id))
+    folder = result.scalar_one_or_none()
+    if not folder:
+        raise HTTPException(404, "Folder not found")
+    # Move docs in this folder to root (null folder_id)
+    await db.execute(
+        select(Document).where(Document.folder_id == folder_id)
+    )
+    docs = (await db.execute(select(Document).where(Document.folder_id == folder_id))).scalars().all()
+    for d in docs:
+        d.folder_id = None
+    # Delete child folders too
+    children = (await db.execute(select(Folder).where(Folder.parent_id == folder_id))).scalars().all()
+    for c in children:
+        c.parent_id = None
+    await db.delete(folder)
+    await db.flush()
+    return {"deleted": True, "id": folder_id, "docs_moved_to_root": len(docs)}
+
+@app.put("/api/documents/{doc_id}/move")
+async def move_document(doc_id: str, folder_id: Optional[str] = Body(None, embed=True), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Move a document to a folder (or to root if folder_id is null)."""
+    result = await db.execute(select(Document).where(Document.id == doc_id))
+    doc = result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(404, "Document not found")
+    doc.folder_id = folder_id
+    await db.flush()
+    return {"id": str(doc.id), "folder_id": folder_id}
+
+
+# ══════════════════════════════════════════════════════
 # DOCUMENT ROUTES
 # ══════════════════════════════════════════════════════
 
@@ -844,6 +924,7 @@ async def upload_document(
     project_id: str = Form(...),
     file: UploadFile = File(...),
     workstream: str = Form("general"),
+    folder_id: Optional[str] = Form(None),
     request_item_id: Optional[str] = Form(None),
     background_tasks: BackgroundTasks = None,
     user: User = Depends(get_current_user),
@@ -876,6 +957,7 @@ async def upload_document(
         file_size=len(content),
         mime_type=file.content_type,
         workstream=ws,
+        folder_id=folder_id,
         request_item_id=request_item_id,
         uploaded_by=user.id,
         status=DocStatus.PROCESSING,
@@ -1190,6 +1272,7 @@ async def list_documents(project_id: str, user: User = Depends(get_current_user)
         {
             "id": str(d.id), "filename": d.original_name, "status": d.status.value,
             "workstream": d.workstream.value if d.workstream else "general",
+            "folder_id": str(d.folder_id) if d.folder_id else None,
             "request_item_id": str(d.request_item_id) if d.request_item_id else None,
             "page_count": d.page_count, "chunk_count": d.chunk_count,
             "file_size": d.file_size, "preview": (d.ocr_text_preview or "")[:200],

@@ -22,6 +22,7 @@ import ProjectsPage from "./pages/ProjectsPage";
 import DashboardPage from "./pages/DashboardPage";
 import RequestsPage from "./pages/RequestsPage";
 import DataRoomPage from "./pages/DataRoomPage";
+import UploadPage2 from "./pages/UploadPage2";
 import TeamPage from "./pages/TeamPage";
 import NotFound from "./pages/NotFound";
 
@@ -69,6 +70,7 @@ function AppInner() {
           <Route path="/dashboard" element={<WithProjectLayout><DashboardPage /></WithProjectLayout>} />
           <Route path="/requests" element={<WithProjectLayout><RequestsPage /></WithProjectLayout>} />
           <Route path="/dataroom" element={<WithProjectLayout><DataRoomPage /></WithProjectLayout>} />
+          <Route path="/upload" element={<WithProjectLayout><UploadPage2 /></WithProjectLayout>} />
           <Route path="/team" element={<WithProjectLayout><TeamPage /></WithProjectLayout>} />
 
           {/* Default + 404 */}

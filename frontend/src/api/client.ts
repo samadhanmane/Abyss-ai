@@ -454,6 +454,32 @@ export async function apiDocumentReport(projectId: string): Promise<DocumentRepo
   return request(`/stats/project/${projectId}/report`);
 }
 
+// ── Folders (Data Room) ──────────────────────────────
+
+export interface FolderInfo {
+  id: string; name: string; parent_id: string | null; doc_count: number; created_at: string;
+}
+
+export async function apiCreateFolder(projectId: string, name: string, parentId?: string): Promise<FolderInfo> {
+  return request('/folders', { method: 'POST', body: JSON.stringify({ project_id: projectId, name, parent_id: parentId || null }) });
+}
+
+export async function apiListFolders(projectId: string): Promise<FolderInfo[]> {
+  return request(`/folders/project/${projectId}`);
+}
+
+export async function apiRenameFolder(folderId: string, name: string): Promise<FolderInfo> {
+  return request(`/folders/${folderId}`, { method: 'PUT', body: JSON.stringify({ name }) });
+}
+
+export async function apiDeleteFolder(folderId: string): Promise<{ deleted: boolean }> {
+  return request(`/folders/${folderId}`, { method: 'DELETE' });
+}
+
+export async function apiMoveDocument(docId: string, folderId: string | null): Promise<{ id: string }> {
+  return request(`/documents/${docId}/move`, { method: 'PUT', body: JSON.stringify({ folder_id: folderId }) });
+}
+
 // ── Team / Invite ────────────────────────────────────
 
 export interface TeamMember {

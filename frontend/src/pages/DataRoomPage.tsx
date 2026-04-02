@@ -1,107 +1,257 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useDocViewer } from '@/hooks/useDocViewer';
-import UploadZone from '@/components/upload/UploadZone';
-import FileCard from '@/components/upload/FileCard';
-import LinkInput from '@/components/upload/LinkInput';
-import FinancialDataImport from '@/components/upload/FinancialDataImport';
-import UploadProgress from '@/components/upload/UploadProgress';
+import { apiListFolders, apiCreateFolder, apiRenameFolder, apiDeleteFolder, apiMoveDocument, type FolderInfo, type DocInfo } from '@/api/client';
 import DocumentViewer from '@/components/doc/DocumentViewer';
+
+const STATUS_DOT: Record<string, string> = { uploaded: '#e6b800', processing: '#e6b800', indexed: '#4ade80', failed: '#ff6b6b' };
 
 export default function DataRoomPage() {
   const navigate = useNavigate();
   const project = useAnalysisStore(s => s.currentProject);
   const documents = useAnalysisStore(s => s.documents);
-  const files = useAnalysisStore(s => s.files);
   const loadDocuments = useAnalysisStore(s => s.loadDocuments);
-  const removeFile = useAnalysisStore(s => s.removeFile);
   const deleteDoc = useAnalysisStore(s => s.deleteDoc);
-  const { isOpen, docId, filename, targetPage, highlightText, close } = useDocViewer();
+  const { isOpen, docId, filename, targetPage, highlightText, close, open: openViewer } = useDocViewer();
+
+  const [folders, setFolders] = useState<FolderInfo[]>([]);
+  const [currentFolder, setCurrentFolder] = useState<string | null>(null);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [showNewFolder, setShowNewFolder] = useState(false);
+  const [editingFolder, setEditingFolder] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const loadFolders = async () => {
+    if (!project) return;
+    const f = await apiListFolders(project.id);
+    setFolders(f);
+  };
 
   useEffect(() => {
     if (!project) { navigate('/projects'); return; }
     loadDocuments();
+    loadFolders();
   }, [project?.id]);
 
   // Poll while processing
   useEffect(() => {
-    const hasProcessing = documents.some(d => d.status === 'processing' || d.status === 'uploaded');
+    const hasProcessing = documents.some(d => d.status === 'processing');
     if (hasProcessing && !pollRef.current) {
       pollRef.current = setInterval(loadDocuments, 3000);
     } else if (!hasProcessing && pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-      loadDocuments();
+      clearInterval(pollRef.current); pollRef.current = null;
     }
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, [documents]);
 
-  const statusDot: Record<string, string> = {
-    uploaded: '#e6b800', processing: '#e6b800', indexed: '#4ade80', failed: '#ff6b6b',
+  // Filter docs by current folder
+  const currentDocs = documents.filter(d => {
+    const docFolder = (d as any).folder_id || null;
+    return docFolder === currentFolder;
+  });
+
+  const childFolders = folders.filter(f => f.parent_id === currentFolder);
+  const currentFolderObj = folders.find(f => f.id === currentFolder);
+
+  // Breadcrumb
+  const breadcrumb: Array<{ id: string | null; name: string }> = [{ id: null, name: 'Root' }];
+  if (currentFolder) {
+    let f = folders.find(x => x.id === currentFolder);
+    const trail: typeof breadcrumb = [];
+    while (f) {
+      trail.unshift({ id: f.id, name: f.name });
+      f = f.parent_id ? folders.find(x => x.id === f!.parent_id) : undefined;
+    }
+    breadcrumb.push(...trail);
+  }
+
+  const handleCreateFolder = async () => {
+    if (!project || !newFolderName.trim()) return;
+    await apiCreateFolder(project.id, newFolderName.trim(), currentFolder || undefined);
+    setNewFolderName(''); setShowNewFolder(false);
+    await loadFolders();
+  };
+
+  const handleRenameFolder = async (id: string) => {
+    if (!editName.trim()) return;
+    await apiRenameFolder(id, editName.trim());
+    setEditingFolder(null);
+    await loadFolders();
+  };
+
+  const handleDeleteFolder = async (id: string) => {
+    await apiDeleteFolder(id);
+    setConfirmDeleteFolder(null);
+    if (currentFolder === id) setCurrentFolder(null);
+    await loadFolders(); await loadDocuments();
+  };
+
+  const handleMoveDoc = async (docId: string, folderId: string | null) => {
+    await apiMoveDocument(docId, folderId);
+    await loadDocuments();
   };
 
   return (
     <div className="max-w-4xl mx-auto">
-      <h2 className="font-display font-semibold text-[20px] mb-1" style={{ color: 'var(--text-bright)' }}>Data Room</h2>
-      <p className="text-[12px] mb-6" style={{ color: 'var(--text-abyss)' }}>
-        {documents.length} document{documents.length !== 1 ? 's' : ''} · Upload files, URLs, or import financial data
-      </p>
-
-      {/* Upload zone */}
-      <UploadZone />
-
-      {/* Pending file cards */}
-      {files.length > 0 && (
-        <div className="flex flex-wrap gap-2 mt-4 max-w-[640px] mx-auto">
-          {files.map(f => <FileCard key={f.id} file={f} onRemove={() => removeFile(f.id)} />)}
+      <div className="flex items-center justify-between mb-5">
+        <div>
+          <h2 className="font-display font-semibold text-[20px]" style={{ color: 'var(--text-bright)' }}>Data Room</h2>
+          <p className="text-[12px]" style={{ color: 'var(--text-abyss)' }}>
+            {documents.length} documents · {folders.length} folders
+          </p>
         </div>
-      )}
-
-      {/* Link + Financial import */}
-      <div className="mt-4 space-y-3">
-        <LinkInput />
-        <FinancialDataImport />
+        <div className="flex gap-2">
+          <button onClick={() => setShowNewFolder(true)}
+            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium"
+            style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+            New Folder
+          </button>
+          <button onClick={() => navigate('/upload')}
+            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium"
+            style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            Upload
+          </button>
+        </div>
       </div>
 
-      {/* Document list */}
-      {documents.length > 0 && (
-        <div className="mt-8">
-          <p className="text-[10px] uppercase tracking-[0.12em] mb-3" style={{ color: 'var(--text-abyss)' }}>
-            Indexed Documents
-          </p>
-          <div className="space-y-1.5">
-            {documents.map(d => (
-              <div key={d.id} className="glass rounded-xl px-4 py-2.5 flex items-center gap-3 group"
-                style={{ border: '1px solid var(--glass-border)' }}>
-                <span className={`w-2 h-2 rounded-full shrink-0 ${d.status === 'processing' ? 'animate-pulse' : ''}`}
-                  style={{ background: statusDot[d.status] || 'var(--glow)' }} />
-                <span className="text-[12px] flex-1 min-w-0 truncate" style={{ color: 'var(--text-bright)' }}>{d.filename}</span>
-                <span className="text-[9px] shrink-0" style={{ color: 'var(--text-abyss)' }}>
-                  {d.workstream || 'general'}
-                </span>
-                {d.status === 'failed' && (
-                  <span className="text-[9px] shrink-0" style={{ color: '#ff6b6b' }} title={d.error || ''}>Failed</span>
-                )}
-                {d.status === 'processing' && (
-                  <span className="text-[9px] shrink-0 animate-pulse" style={{ color: '#e6b800' }}>Processing</span>
-                )}
-                {d.chunk_count != null && d.chunk_count > 0 && (
-                  <span className="text-[9px] shrink-0" style={{ color: 'var(--glow)' }}>{d.chunk_count} chunks</span>
-                )}
-                <button onClick={() => deleteDoc(d.id)}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity pressable p-1 rounded"
-                  style={{ color: 'var(--text-abyss)' }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                </button>
-              </div>
-            ))}
-          </div>
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-1 mb-4 text-[11px]" style={{ color: 'var(--text-abyss)' }}>
+        {breadcrumb.map((b, i) => (
+          <span key={b.id || 'root'} className="flex items-center gap-1">
+            {i > 0 && <span style={{ opacity: 0.4 }}>/</span>}
+            <button onClick={() => setCurrentFolder(b.id)} className="pressable hover:underline"
+              style={{ color: i === breadcrumb.length - 1 ? 'var(--text-mid)' : 'var(--text-abyss)' }}>
+              {b.name}
+            </button>
+          </span>
+        ))}
+      </div>
+
+      {/* New folder input */}
+      {showNewFolder && (
+        <div className="glass rounded-xl px-4 py-3 mb-3 flex items-center gap-2" style={{ border: '1px solid var(--glass-border)' }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--glow)" strokeWidth="1.5"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+          <input value={newFolderName} onChange={e => setNewFolderName(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && handleCreateFolder()}
+            placeholder="Folder name" autoFocus
+            className="flex-1 bg-transparent outline-none text-[12px]" style={{ color: 'var(--text-bright)' }} />
+          <button onClick={handleCreateFolder} className="pressable text-[11px] font-medium px-3 py-1 rounded-lg"
+            style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>Create</button>
+          <button onClick={() => { setShowNewFolder(false); setNewFolderName(''); }}
+            className="text-[11px]" style={{ color: 'var(--text-abyss)' }}>Cancel</button>
         </div>
       )}
 
-      <UploadProgress />
+      {/* Folders */}
+      {childFolders.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 mb-4">
+          {childFolders.map(f => (
+            <div key={f.id}
+              className="glass rounded-xl px-3 py-3 cursor-pointer group transition-all hover:border-[rgba(0,180,216,0.30)]"
+              style={{ border: '1px solid var(--glass-border)' }}
+              onClick={() => { if (editingFolder !== f.id && confirmDeleteFolder !== f.id) setCurrentFolder(f.id); }}
+            >
+              {editingFolder === f.id ? (
+                <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                  <input value={editName} onChange={e => setEditName(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleRenameFolder(f.id)}
+                    autoFocus className="flex-1 bg-transparent outline-none text-[12px]" style={{ color: 'var(--text-bright)' }} />
+                  <button onClick={() => handleRenameFolder(f.id)} className="text-[10px]" style={{ color: 'var(--glow)' }}>Save</button>
+                  <button onClick={() => setEditingFolder(null)} className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>X</button>
+                </div>
+              ) : confirmDeleteFolder === f.id ? (
+                <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                  <span className="text-[10px]" style={{ color: '#ff6b6b' }}>Delete?</span>
+                  <button onClick={() => handleDeleteFolder(f.id)} className="text-[10px] font-medium" style={{ color: '#ff6b6b' }}>Yes</button>
+                  <button onClick={() => setConfirmDeleteFolder(null)} className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>No</button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--glow)" strokeWidth="1.5" className="shrink-0">
+                      <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+                    </svg>
+                    <span className="text-[12px] font-medium truncate" style={{ color: 'var(--text-bright)' }}>{f.name}</span>
+                  </div>
+                  <div className="flex items-center justify-between mt-1.5">
+                    <span className="text-[9px]" style={{ color: 'var(--text-abyss)' }}>{f.doc_count} files</span>
+                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                      <button onClick={() => { setEditingFolder(f.id); setEditName(f.name); }} className="p-0.5 rounded" style={{ color: 'var(--text-abyss)' }}>
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                      </button>
+                      <button onClick={() => setConfirmDeleteFolder(f.id)} className="p-0.5 rounded" style={{ color: '#ff6b6b' }}>
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Documents in current folder */}
+      <div className="space-y-1">
+        {currentDocs.length === 0 && childFolders.length === 0 && (
+          <div className="text-center py-12">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--text-abyss)" strokeWidth="1" className="mx-auto mb-3" style={{ opacity: 0.3 }}>
+              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
+            </svg>
+            <p className="text-[13px]" style={{ color: 'var(--text-abyss)' }}>
+              {currentFolder ? 'This folder is empty' : 'No files yet'}
+            </p>
+            <button onClick={() => navigate('/upload')} className="pressable mt-3 rounded-xl px-4 py-2 text-[12px] font-medium"
+              style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}>
+              Upload Files
+            </button>
+          </div>
+        )}
+
+        {currentDocs.map(d => (
+          <div key={d.id} className="glass rounded-xl px-4 py-2.5 flex items-center gap-3 group"
+            style={{ border: '1px solid var(--glass-border)' }}>
+            <span className={`w-2 h-2 rounded-full shrink-0 ${d.status === 'processing' ? 'animate-pulse' : ''}`}
+              style={{ background: STATUS_DOT[d.status] || 'var(--glow)' }} />
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-abyss)" strokeWidth="1.5" className="shrink-0">
+              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
+            </svg>
+            <span className="text-[12px] flex-1 min-w-0 truncate cursor-pointer hover:underline"
+              style={{ color: 'var(--text-bright)', textDecorationColor: 'var(--glow)' }}
+              onClick={() => openViewer(d.id, d.filename)}>
+              {d.filename}
+            </span>
+            {d.status === 'failed' && <span className="text-[9px] shrink-0" style={{ color: '#ff6b6b' }}>Failed</span>}
+            {d.status === 'processing' && <span className="text-[9px] shrink-0 animate-pulse" style={{ color: '#e6b800' }}>Processing</span>}
+            {d.chunk_count != null && d.chunk_count > 0 && <span className="text-[9px] shrink-0" style={{ color: 'var(--text-abyss)' }}>{d.chunk_count} chunks</span>}
+
+            {/* Move to folder dropdown */}
+            {folders.length > 0 && (
+              <select
+                value={(d as any).folder_id || ''}
+                onChange={e => handleMoveDoc(d.id, e.target.value || null)}
+                className="opacity-0 group-hover:opacity-100 transition-opacity text-[9px] rounded px-1 py-0.5 outline-none shrink-0"
+                style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-mid)' }}
+                onClick={e => e.stopPropagation()}>
+                <option value="">Root</option>
+                {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+              </select>
+            )}
+
+            <button onClick={() => deleteDoc(d.id)}
+              className="opacity-0 group-hover:opacity-100 transition-opacity pressable p-1 rounded shrink-0"
+              style={{ color: 'var(--text-abyss)' }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        ))}
+      </div>
+
       {isOpen && <DocumentViewer docId={docId} filename={filename} targetPage={targetPage} highlightText={highlightText} onClose={close} />}
     </div>
   );
