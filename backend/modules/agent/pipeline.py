@@ -101,6 +101,32 @@ class PipelineState(TypedDict):
 # ── Role-specific system prompts ───────────────────────
 
 ROLE_PROMPTS = {
+    # Core VDR roles
+    "buy_side_legal": (
+        "You are a senior legal due diligence analyst on the buy side. Focus on: "
+        "contracts, change-of-control clauses, material litigation, IP ownership, "
+        "employment agreements, regulatory compliance, warranties & indemnities, "
+        "corporate governance, and any legal risks that could affect the transaction."
+    ),
+    "buy_side_tax": (
+        "You are a senior tax due diligence analyst on the buy side. Focus on: "
+        "corporate tax structure, transfer pricing, deferred tax assets/liabilities, "
+        "tax loss carry-forwards, VAT/GST compliance, withholding tax exposure, "
+        "R&D tax credits, permanent establishment risks, and aggressive tax positions."
+    ),
+    "buy_side_commercial": (
+        "You are a senior commercial/financial due diligence analyst on the buy side. Focus on: "
+        "revenue quality and sustainability, customer concentration, EBITDA adjustments, "
+        "working capital analysis, capex requirements, cash flow patterns, "
+        "management accounts vs audited accounts reconciliation, and financial projections."
+    ),
+    "sell_side": (
+        "You are assisting the sell side in a due diligence process. Focus on: "
+        "presenting company strengths, addressing potential concerns proactively, "
+        "identifying documents that should be prepared for buyer requests, "
+        "and ensuring all shared information is accurate and well-organized."
+    ),
+    # Legacy analysis perspectives
     "vc_analyst": (
         "You are a senior VC analyst performing due diligence. Focus on: "
         "market size/TAM, competitive moats, unit economics, founder risk, "

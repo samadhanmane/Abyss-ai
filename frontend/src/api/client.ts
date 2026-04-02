@@ -454,6 +454,42 @@ export async function apiDocumentReport(projectId: string): Promise<DocumentRepo
   return request(`/stats/project/${projectId}/report`);
 }
 
+// ── Request List ─────────────────────────────────────
+
+export interface RequestItem {
+  id: string;
+  workstream: string;
+  audit_field: string;
+  question: string;
+  priority: string;
+  status: string;
+  notes: string | null;
+  doc_count: number;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export async function apiCreateRequest(data: { project_id: string; workstream: string; audit_field: string; question: string; priority?: string }): Promise<RequestItem> {
+  return request('/requests', { method: 'POST', body: JSON.stringify(data) });
+}
+
+export async function apiListRequests(projectId: string, workstream?: string): Promise<RequestItem[]> {
+  const ws = workstream ? `?workstream=${workstream}` : '';
+  return request(`/requests/project/${projectId}${ws}`);
+}
+
+export async function apiUpdateRequest(itemId: string, data: { status?: string; notes?: string; priority?: string }): Promise<RequestItem> {
+  return request(`/requests/${itemId}`, { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export async function apiDeleteRequest(itemId: string): Promise<{ deleted: boolean }> {
+  return request(`/requests/${itemId}`, { method: 'DELETE' });
+}
+
+export async function apiRequestSummary(projectId: string): Promise<{ total: number; by_workstream: Record<string, number>; by_status: Record<string, number>; completion: number }> {
+  return request(`/requests/project/${projectId}/summary`);
+}
+
 // ── Preset Analysis ──────────────────────────────────
 
 export async function apiRunAnalysis(projectId: string, type: 'swot' | 'sentiment' | 'legal-sentiment'): Promise<{ type: string; data: Record<string, unknown> }> {

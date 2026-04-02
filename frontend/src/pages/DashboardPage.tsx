@@ -8,6 +8,7 @@ import ReportSection from '@/components/report/ReportSection';
 import ChatSection from '@/components/chat/ChatSection';
 import PipelineTracker from '@/components/report/PipelineTracker';
 import AnalysisSection from '@/components/analysis/AnalysisSection';
+import RequestListSection from '@/components/requestlist/RequestListSection';
 import DocumentViewer from '@/components/doc/DocumentViewer';
 import UploadProgress from '@/components/upload/UploadProgress';
 
@@ -79,6 +80,7 @@ export default function DashboardPage() {
           <main className="p-3 md:p-7">
             <div className="max-w-5xl mx-auto">
               <ReportSection />
+              <RequestListSection />
               <AnalysisSection />
               {pipelineSteps.length > 0 && <PipelineTracker steps={pipelineSteps} query={currentQuery} />}
               <ChatSection />

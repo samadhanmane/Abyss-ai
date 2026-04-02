@@ -27,7 +27,8 @@ from backend.core.security import hash_pw, verify_pw, create_token, decode_token
 from backend.core.storage import upload_file, download_to_temp, delete_file
 from backend.core.models import (
     User, UserRole, Project, Document, DocStatus, Chunk,
-    Conversation, Query, QueryStatus, PipelineStep, AuditLog
+    Conversation, Query, QueryStatus, PipelineStep, AuditLog,
+    RequestItem, RequestStatus, Workstream
 )
 
 settings = get_settings()
@@ -581,6 +582,147 @@ async def fmp_import(
 
 
 # ══════════════════════════════════════════════════════
+# REQUEST LIST ROUTES
+# ══════════════════════════════════════════════════════
+
+class RequestItemCreate(BaseModel):
+    project_id: str
+    workstream: str
+    audit_field: str
+    question: str
+    priority: str = "medium"
+
+class RequestItemUpdate(BaseModel):
+    status: Optional[str] = None
+    notes: Optional[str] = None
+    priority: Optional[str] = None
+
+@app.post("/api/requests")
+async def create_request_item(
+    req: RequestItemCreate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Buy side creates a document request."""
+    try:
+        ws = Workstream(req.workstream)
+    except ValueError:
+        raise HTTPException(400, f"Invalid workstream. Use: {[w.value for w in Workstream]}")
+
+    item = RequestItem(
+        project_id=req.project_id,
+        workstream=ws,
+        audit_field=req.audit_field,
+        question=req.question,
+        priority=req.priority,
+        requested_by=user.id,
+    )
+    db.add(item)
+    await db.flush()
+    await db.refresh(item)
+    return {
+        "id": str(item.id), "workstream": item.workstream.value,
+        "audit_field": item.audit_field, "question": item.question,
+        "priority": item.priority, "status": item.status.value,
+    }
+
+@app.get("/api/requests/project/{project_id}")
+async def list_request_items(
+    project_id: str,
+    workstream: Optional[str] = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List all request items for a project, optionally filtered by workstream."""
+    query = select(RequestItem).where(RequestItem.project_id == project_id)
+    if workstream:
+        try:
+            query = query.where(RequestItem.workstream == Workstream(workstream))
+        except ValueError:
+            pass
+    query = query.order_by(RequestItem.workstream, RequestItem.created_at)
+    result = await db.execute(query)
+    items = result.scalars().all()
+
+    # Count docs attached to each request
+    request_docs = {}
+    for item in items:
+        doc_count = (await db.execute(
+            select(func.count(Document.id)).where(Document.request_item_id == item.id)
+        )).scalar() or 0
+        request_docs[str(item.id)] = doc_count
+
+    return [
+        {
+            "id": str(i.id), "workstream": i.workstream.value,
+            "audit_field": i.audit_field, "question": i.question,
+            "priority": i.priority, "status": i.status.value,
+            "notes": i.notes, "doc_count": request_docs.get(str(i.id), 0),
+            "created_at": i.created_at.isoformat(),
+            "updated_at": i.updated_at.isoformat() if i.updated_at else None,
+        }
+        for i in items
+    ]
+
+@app.put("/api/requests/{item_id}")
+async def update_request_item(
+    item_id: str,
+    req: RequestItemUpdate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update request item status, notes, or priority."""
+    result = await db.execute(select(RequestItem).where(RequestItem.id == item_id))
+    item = result.scalar_one_or_none()
+    if not item:
+        raise HTTPException(404, "Request item not found")
+    if req.status:
+        try:
+            item.status = RequestStatus(req.status)
+        except ValueError:
+            raise HTTPException(400, f"Invalid status. Use: {[s.value for s in RequestStatus]}")
+    if req.notes is not None:
+        item.notes = req.notes
+    if req.priority is not None:
+        item.priority = req.priority
+    await db.flush()
+    return {"id": str(item.id), "status": item.status.value, "notes": item.notes, "priority": item.priority}
+
+@app.delete("/api/requests/{item_id}")
+async def delete_request_item(
+    item_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(RequestItem).where(RequestItem.id == item_id))
+    item = result.scalar_one_or_none()
+    if not item:
+        raise HTTPException(404, "Request item not found")
+    await db.delete(item)
+    await db.flush()
+    return {"deleted": True, "id": item_id}
+
+@app.get("/api/requests/project/{project_id}/summary")
+async def request_list_summary(project_id: str, db: AsyncSession = Depends(get_db)):
+    """Summary stats for the request list."""
+    result = await db.execute(select(RequestItem).where(RequestItem.project_id == project_id))
+    items = result.scalars().all()
+    by_ws = {}
+    by_status = {}
+    for i in items:
+        ws = i.workstream.value
+        st = i.status.value
+        by_ws[ws] = by_ws.get(ws, 0) + 1
+        by_status[st] = by_status.get(st, 0) + 1
+    return {
+        "total": len(items),
+        "by_workstream": by_ws,
+        "by_status": by_status,
+        "completion": round(by_status.get("approved", 0) / max(len(items), 1) * 100),
+    }
+
+
+# ══════════════════════════════════════════════════════
 # DOCUMENT ROUTES
 # ══════════════════════════════════════════════════════
 
@@ -588,6 +730,8 @@ async def fmp_import(
 async def upload_document(
     project_id: str = Form(...),
     file: UploadFile = File(...),
+    workstream: str = Form("general"),
+    request_item_id: Optional[str] = Form(None),
     background_tasks: BackgroundTasks = None,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -605,6 +749,12 @@ async def upload_document(
     filename = f"{file_id}{ext}"
     storage_path = await asyncio.to_thread(upload_file, project_id, file_id, ext, content)
 
+    # Parse workstream
+    try:
+        ws = Workstream(workstream)
+    except ValueError:
+        ws = Workstream.GENERAL
+
     doc = Document(
         project_id=project_id,
         filename=filename,
@@ -612,9 +762,18 @@ async def upload_document(
         file_path=storage_path,
         file_size=len(content),
         mime_type=file.content_type,
+        workstream=ws,
+        request_item_id=request_item_id,
         uploaded_by=user.id,
         status=DocStatus.PROCESSING,
     )
+
+    # If uploading against a request item, update its status
+    if request_item_id:
+        ri_result = await db.execute(select(RequestItem).where(RequestItem.id == request_item_id))
+        ri = ri_result.scalar_one_or_none()
+        if ri and ri.status == RequestStatus.REQUESTED:
+            ri.status = RequestStatus.UPLOADED
     db.add(doc)
     await db.flush()
     await db.refresh(doc)
@@ -917,6 +1076,8 @@ async def list_documents(project_id: str, user: User = Depends(get_current_user)
     return [
         {
             "id": str(d.id), "filename": d.original_name, "status": d.status.value,
+            "workstream": d.workstream.value if d.workstream else "general",
+            "request_item_id": str(d.request_item_id) if d.request_item_id else None,
             "page_count": d.page_count, "chunk_count": d.chunk_count,
             "file_size": d.file_size, "preview": (d.ocr_text_preview or "")[:200],
             "error": d.error_message,

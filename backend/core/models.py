@@ -43,7 +43,13 @@ class GUID(TypeDecorator):
 # ── Enums ──────────────────────────────────────────────
 
 class UserRole(str, enum.Enum):
+    # Core VDR roles
     ADMIN = "admin"
+    BUY_SIDE_LEGAL = "buy_side_legal"
+    BUY_SIDE_TAX = "buy_side_tax"
+    BUY_SIDE_COMMERCIAL = "buy_side_commercial"
+    SELL_SIDE = "sell_side"
+    # Legacy analysis perspectives (still used for AI prompt steering)
     VC_ANALYST = "vc_analyst"
     FORENSIC_ACCOUNTANT = "forensic_accountant"
     INVESTMENT_BANKER = "investment_banker"
@@ -52,6 +58,21 @@ class UserRole(str, enum.Enum):
     OPS_EXPERT = "ops_expert"
     STRATEGY_CONSULTANT = "strategy_consultant"
     TAX_STRATEGIST = "tax_strategist"
+
+
+class Workstream(str, enum.Enum):
+    LEGAL = "legal"
+    TAX = "tax"
+    COMMERCIAL = "commercial"
+    GENERAL = "general"
+
+
+class RequestStatus(str, enum.Enum):
+    REQUESTED = "requested"
+    UPLOADED = "uploaded"
+    UNDER_REVIEW = "under_review"
+    REVIEWED = "reviewed"
+    APPROVED = "approved"
 
 
 class DocStatus(str, enum.Enum):
@@ -112,6 +133,24 @@ class Project(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
+# ── Request List (DD Request Items) ───────────────────
+
+class RequestItem(Base):
+    __tablename__ = "request_items"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    workstream = Column(SQLEnum(Workstream, values_callable=lambda e: [m.value for m in e]), nullable=False)
+    audit_field = Column(String(255), nullable=False)         # e.g. "VAT Returns", "Share Purchase Agreement"
+    question = Column(Text, nullable=False)                   # What's being requested
+    priority = Column(String(20), default="medium")           # high, medium, low
+    status = Column(SQLEnum(RequestStatus, values_callable=lambda e: [m.value for m in e]), default=RequestStatus.REQUESTED)
+    notes = Column(Text, nullable=True)                       # Additional notes from either side
+    requested_by = Column(GUID(), ForeignKey("users.id"))     # Buy side user who requested
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
+                        onupdate=lambda: datetime.now(timezone.utc))
+
+
 # ── Documents ──────────────────────────────────────────
 
 class Document(Base):
@@ -123,6 +162,8 @@ class Document(Base):
     file_path = Column(String(1000), nullable=False)
     file_size = Column(BigInteger)
     mime_type = Column(String(100))
+    workstream = Column(SQLEnum(Workstream, values_callable=lambda e: [m.value for m in e]), default=Workstream.GENERAL)
+    request_item_id = Column(GUID(), ForeignKey("request_items.id"), nullable=True)
     status = Column(SQLEnum(DocStatus, values_callable=lambda e: [m.value for m in e]), default=DocStatus.UPLOADED)
     page_count = Column(Integer)
     chunk_count = Column(Integer, default=0)

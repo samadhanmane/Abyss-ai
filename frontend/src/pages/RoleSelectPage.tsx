@@ -4,78 +4,34 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/analysisStore';
 import AbyssLogo from '@/components/ui/AbyssLogo';
 
-const ROLES = [
+const ICON = (d: string) => (
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d={d}/>
+  </svg>
+);
+
+const ROLE_GROUPS = [
   {
-    value: 'vc_analyst', label: 'VC Analyst',
-    desc: 'Valuation, market size, unit economics, founder risk, cap table',
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18 20V10M12 20V4M6 20v-6"/>
-      </svg>
-    ),
+    title: 'Core Roles',
+    roles: [
+      { value: 'admin', label: 'Admin', desc: 'Full access — manage project, users, and all workstreams', icon: ICON('M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5') },
+      { value: 'buy_side_legal', label: 'Buy Side — Legal', desc: 'Contracts, litigation, IP, regulatory compliance, corporate governance', icon: ICON('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z') },
+      { value: 'buy_side_tax', label: 'Buy Side — Tax', desc: 'Tax structure, transfer pricing, VAT, R&D credits, cross-border exposure', icon: ICON('M4 7h16M4 12h16M4 17h10') },
+      { value: 'buy_side_commercial', label: 'Buy Side — Commercial', desc: 'Revenue quality, EBITDA, working capital, cash flow, financial projections', icon: ICON('M18 20V10M12 20V4M6 20v-6') },
+      { value: 'sell_side', label: 'Sell Side', desc: 'Upload documents, respond to requests, track request list status', icon: ICON('M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z') },
+    ],
   },
   {
-    value: 'forensic_accountant', label: 'Forensic Accountant',
-    desc: 'Financial irregularities, fraud detection, earnings management',
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/><path d="M11 8v6M8 11h6"/>
-      </svg>
-    ),
-  },
-  {
-    value: 'investment_banker', label: 'Investment Banker',
-    desc: 'Deal structure, comparable analysis, synergies, transaction risks',
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
-      </svg>
-    ),
-  },
-  {
-    value: 'tech_lead', label: 'Tech Lead',
-    desc: 'Architecture, security, tech debt, IP risks, infrastructure',
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
-      </svg>
-    ),
-  },
-  {
-    value: 'corp_lawyer', label: 'Corp Lawyer',
-    desc: 'Contracts, compliance, litigation, change-of-control clauses',
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
-      </svg>
-    ),
-  },
-  {
-    value: 'ops_expert', label: 'Ops Expert',
-    desc: 'Supply chain, processes, scalability, key person dependencies',
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
-      </svg>
-    ),
-  },
-  {
-    value: 'strategy_consultant', label: 'Strategy Consultant',
-    desc: 'Market positioning, competitive dynamics, growth strategy',
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 000 20 14.5 14.5 0 000-20"/><path d="M2 12h20"/>
-      </svg>
-    ),
-  },
-  {
-    value: 'tax_strategist', label: 'Tax Strategist',
-    desc: 'Tax structure, transfer pricing, cross-border exposure, R&D credits',
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 7h16M4 12h16M4 17h10"/><path d="M16 17l2 2 4-4"/>
-      </svg>
-    ),
+    title: 'Specialist Perspectives',
+    roles: [
+      { value: 'vc_analyst', label: 'VC Analyst', desc: 'Valuation, market size, unit economics, cap table', icon: ICON('M22 12h-4l-3 9L9 3l-3 9H2') },
+      { value: 'forensic_accountant', label: 'Forensic Accountant', desc: 'Fraud detection, earnings management, irregularities', icon: ICON('M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z') },
+      { value: 'investment_banker', label: 'Investment Banker', desc: 'Deal structure, comparables, synergies', icon: ICON('M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6') },
+      { value: 'tech_lead', label: 'Tech Lead', desc: 'Architecture, security, tech debt, IP', icon: ICON('M16 18l6-6-6-6M8 6l-6 6 6 6') },
+      { value: 'corp_lawyer', label: 'Corp Lawyer', desc: 'Contracts, compliance, litigation', icon: ICON('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z') },
+      { value: 'strategy_consultant', label: 'Strategy', desc: 'Market positioning, competitive dynamics', icon: ICON('M12 2a10 10 0 100 20 10 10 0 000-20z') },
+      { value: 'tax_strategist', label: 'Tax Strategist', desc: 'Tax structure, transfer pricing', icon: ICON('M9 11l3 3L22 4') },
+    ],
   },
 ];
 
@@ -130,64 +86,56 @@ export default function RoleSelectPage() {
           </div>
         )}
 
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5 w-full max-w-[920px]">
-          {ROLES.map((r, i) => {
-            const isActive = user?.role === r.value;
-            const isLoading = loading === r.value;
-            return (
-              <motion.button
-                key={r.value}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.04, duration: 0.3 }}
-                onClick={() => handleSelect(r.value)}
-                disabled={isLoading}
-                className="glass rounded-2xl text-center cursor-pointer flex flex-col items-center transition-all"
-                style={{
-                  padding: '36px 20px 32px',
-                  minHeight: 220,
-                  border: isActive ? '1.5px solid var(--glow)' : '1px solid var(--glass-border)',
-                  boxShadow: isActive ? '0 0 24px rgba(0,180,216,0.18), inset 0 0 12px rgba(0,180,216,0.06)' : 'none',
-                }}
-              >
-                {/* Icon */}
-                <div
-                  className="w-16 h-16 rounded-2xl flex items-center justify-center mb-5"
-                  style={{
-                    background: isActive ? 'rgba(0,180,216,0.15)' : 'rgba(0,180,216,0.06)',
-                    border: `1px solid ${isActive ? 'rgba(0,180,216,0.35)' : 'rgba(0,180,216,0.12)'}`,
-                    color: isActive ? 'var(--ray)' : 'var(--glow)',
-                    transition: 'all 0.2s ease',
-                  }}
-                >
-                  {r.icon}
-                </div>
-
-                {/* Label */}
-                <span className="font-display font-semibold text-[14px]" style={{ color: 'var(--text-bright)' }}>
-                  {r.label}
-                </span>
-
-                {/* Active badge */}
-                {isActive && (
-                  <span className="mt-1.5 text-[8px] font-bold uppercase tracking-wider rounded-full px-2.5 py-[2px]"
-                    style={{ background: 'rgba(0,180,216,0.12)', color: 'var(--glow)', border: '1px solid rgba(0,180,216,0.25)' }}>
-                    Active
-                  </span>
-                )}
-
-                {isLoading && (
-                  <span className="mt-1.5 text-[9px]" style={{ color: 'var(--text-abyss)' }}>Setting...</span>
-                )}
-
-                {/* Description */}
-                <p className="text-[11px] mt-3 leading-relaxed" style={{ color: 'var(--text-abyss)' }}>
-                  {r.desc}
-                </p>
-              </motion.button>
-            );
-          })}
-        </div>
+        {ROLE_GROUPS.map((group) => (
+          <div key={group.title} className="mt-8 w-full max-w-[920px]">
+            <p className="text-[10px] uppercase tracking-[0.14em] mb-3 text-center" style={{ color: 'var(--text-abyss)' }}>
+              {group.title}
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+              {group.roles.map((r, i) => {
+                const isActive = user?.role === r.value;
+                const isLoading = loading === r.value;
+                return (
+                  <motion.button
+                    key={r.value}
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.03, duration: 0.25 }}
+                    onClick={() => handleSelect(r.value)}
+                    disabled={isLoading}
+                    className="glass rounded-2xl text-center cursor-pointer flex flex-col items-center transition-all"
+                    style={{
+                      padding: '28px 14px 24px',
+                      minHeight: 180,
+                      border: isActive ? '1.5px solid var(--glow)' : '1px solid var(--glass-border)',
+                      boxShadow: isActive ? '0 0 20px rgba(0,180,216,0.15)' : 'none',
+                    }}
+                  >
+                    <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-3"
+                      style={{
+                        background: isActive ? 'rgba(0,180,216,0.15)' : 'rgba(0,180,216,0.06)',
+                        border: `1px solid ${isActive ? 'rgba(0,180,216,0.35)' : 'rgba(0,180,216,0.12)'}`,
+                        color: isActive ? 'var(--ray)' : 'var(--glow)',
+                      }}>
+                      {r.icon}
+                    </div>
+                    <span className="font-display font-semibold text-[12px]" style={{ color: 'var(--text-bright)' }}>
+                      {r.label}
+                    </span>
+                    {isActive && (
+                      <span className="mt-1 text-[7px] font-bold uppercase tracking-wider rounded-full px-2 py-[1px]"
+                        style={{ background: 'rgba(0,180,216,0.12)', color: 'var(--glow)', border: '1px solid rgba(0,180,216,0.25)' }}>
+                        Active
+                      </span>
+                    )}
+                    {isLoading && <span className="mt-1 text-[9px]" style={{ color: 'var(--text-abyss)' }}>Setting...</span>}
+                    <p className="text-[9px] mt-2 leading-relaxed" style={{ color: 'var(--text-abyss)' }}>{r.desc}</p>
+                  </motion.button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </main>
     </div>
   );
