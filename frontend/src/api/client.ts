@@ -454,6 +454,33 @@ export async function apiDocumentReport(projectId: string): Promise<DocumentRepo
   return request(`/stats/project/${projectId}/report`);
 }
 
+// ── Team / Invite ────────────────────────────────────
+
+export interface TeamMember {
+  id: string;
+  user_id: string;
+  name: string;
+  email: string;
+  role: string;
+  joined_at: string | null;
+}
+
+export async function apiJoinProject(inviteCode: string, role: string): Promise<{ joined: boolean; project_id: string; project_name: string; role: string }> {
+  return request('/projects/join', { method: 'POST', body: JSON.stringify({ invite_code: inviteCode, role }) });
+}
+
+export async function apiGetTeam(projectId: string): Promise<TeamMember[]> {
+  return request(`/projects/${projectId}/team`);
+}
+
+export async function apiRemoveTeamMember(projectId: string, memberId: string): Promise<{ removed: boolean }> {
+  return request(`/projects/${projectId}/team/${memberId}`, { method: 'DELETE' });
+}
+
+export async function apiGetMyRole(projectId: string): Promise<{ role: string | null }> {
+  return request(`/projects/${projectId}/my-role`);
+}
+
 // ── Request List ─────────────────────────────────────
 
 export interface RequestItem {

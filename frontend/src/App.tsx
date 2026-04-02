@@ -7,15 +7,22 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/store/analysisStore";
 import SplashScreen from "@/components/SplashScreen";
 import OceanBackground from "@/components/ocean/OceanBackground";
-import UploadPage from "./pages/UploadPage";
-import DashboardPage from "./pages/DashboardPage";
+import ProjectLayout from "@/components/layout/ProjectLayout";
+
+// Auth pages
 import SignInPage from "./pages/SignInPage";
 import SignUpPage from "./pages/SignUpPage";
-import RoleSelectPage from "./pages/RoleSelectPage";
-import ProjectsPage from "./pages/ProjectsPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
+
+// App pages
+import RoleSelectPage from "./pages/RoleSelectPage";
+import ProjectsPage from "./pages/ProjectsPage";
+import DashboardPage from "./pages/DashboardPage";
+import RequestsPage from "./pages/RequestsPage";
+import DataRoomPage from "./pages/DataRoomPage";
+import TeamPage from "./pages/TeamPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,14 +33,17 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function WithProjectLayout({ children }: { children: React.ReactNode }) {
+  return <RequireAuth><ProjectLayout>{children}</ProjectLayout></RequireAuth>;
+}
+
 function AppInner() {
-  const { isAuthenticated, loadUser } = useAuthStore();
+  const { loadUser } = useAuthStore();
   const [showSplash, setShowSplash] = useState(true);
   const handleSplashDone = useCallback(() => setShowSplash(false), []);
 
   useEffect(() => {
     loadUser();
-    // Restore saved theme
     const saved = localStorage.getItem('aidd_theme');
     if (saved === 'light') document.documentElement.setAttribute('data-theme', 'light');
   }, []);
@@ -44,15 +54,25 @@ function AppInner() {
       <OceanBackground />
       <BrowserRouter>
         <Routes>
+          {/* Auth */}
           <Route path="/signin" element={<SignInPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+          {/* Role + Projects */}
           <Route path="/role" element={<RequireAuth><RoleSelectPage /></RequireAuth>} />
           <Route path="/projects" element={<RequireAuth><ProjectsPage /></RequireAuth>} />
-          <Route path="/" element={<RequireAuth><UploadPage /></RequireAuth>} />
-          <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
+
+          {/* Project pages (with nav sidebar) */}
+          <Route path="/dashboard" element={<WithProjectLayout><DashboardPage /></WithProjectLayout>} />
+          <Route path="/requests" element={<WithProjectLayout><RequestsPage /></WithProjectLayout>} />
+          <Route path="/dataroom" element={<WithProjectLayout><DataRoomPage /></WithProjectLayout>} />
+          <Route path="/team" element={<WithProjectLayout><TeamPage /></WithProjectLayout>} />
+
+          {/* Default + 404 */}
+          <Route path="/" element={<RequireAuth><Navigate to="/projects" /></RequireAuth>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

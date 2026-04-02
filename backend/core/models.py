@@ -43,21 +43,9 @@ class GUID(TypeDecorator):
 # ── Enums ──────────────────────────────────────────────
 
 class UserRole(str, enum.Enum):
-    # Core VDR roles
     ADMIN = "admin"
-    BUY_SIDE_LEGAL = "buy_side_legal"
-    BUY_SIDE_TAX = "buy_side_tax"
-    BUY_SIDE_COMMERCIAL = "buy_side_commercial"
+    BUY_SIDE = "buy_side"
     SELL_SIDE = "sell_side"
-    # Legacy analysis perspectives (still used for AI prompt steering)
-    VC_ANALYST = "vc_analyst"
-    FORENSIC_ACCOUNTANT = "forensic_accountant"
-    INVESTMENT_BANKER = "investment_banker"
-    TECH_LEAD = "tech_lead"
-    CORP_LAWYER = "corp_lawyer"
-    OPS_EXPERT = "ops_expert"
-    STRATEGY_CONSULTANT = "strategy_consultant"
-    TAX_STRATEGIST = "tax_strategist"
 
 
 class Workstream(str, enum.Enum):
@@ -129,8 +117,21 @@ class Project(Base):
     industry = Column(String(255))
     deal_type = Column(String(100))
     description = Column(Text)
+    invite_code = Column(String(20), unique=True, nullable=True)
     owner_id = Column(GUID(), ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+# ── Project Members (multi-party access) ─────────────
+
+class ProjectMember(Base):
+    __tablename__ = "project_members"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    user_id = Column(GUID(), ForeignKey("users.id"), nullable=False, index=True)
+    role = Column(SQLEnum(UserRole, values_callable=lambda e: [m.value for m in e]), nullable=False)
+    invited_by = Column(GUID(), ForeignKey("users.id"), nullable=True)
+    joined_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
 # ── Request List (DD Request Items) ───────────────────

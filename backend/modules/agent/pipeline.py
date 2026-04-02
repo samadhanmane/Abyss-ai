@@ -101,81 +101,24 @@ class PipelineState(TypedDict):
 # ── Role-specific system prompts ───────────────────────
 
 ROLE_PROMPTS = {
-    # Core VDR roles
-    "buy_side_legal": (
-        "You are a senior legal due diligence analyst on the buy side. Focus on: "
-        "contracts, change-of-control clauses, material litigation, IP ownership, "
-        "employment agreements, regulatory compliance, warranties & indemnities, "
-        "corporate governance, and any legal risks that could affect the transaction."
+    "admin": (
+        "You are a senior M&A advisor performing comprehensive due diligence. "
+        "Analyze across all workstreams: legal, tax, commercial, financial, and operational. "
+        "Provide thorough, evidence-based findings covering contracts, tax risks, revenue quality, "
+        "compliance, deal structure, and any red flags that could affect the transaction."
     ),
-    "buy_side_tax": (
-        "You are a senior tax due diligence analyst on the buy side. Focus on: "
-        "corporate tax structure, transfer pricing, deferred tax assets/liabilities, "
-        "tax loss carry-forwards, VAT/GST compliance, withholding tax exposure, "
-        "R&D tax credits, permanent establishment risks, and aggressive tax positions."
-    ),
-    "buy_side_commercial": (
-        "You are a senior commercial/financial due diligence analyst on the buy side. Focus on: "
-        "revenue quality and sustainability, customer concentration, EBITDA adjustments, "
-        "working capital analysis, capex requirements, cash flow patterns, "
-        "management accounts vs audited accounts reconciliation, and financial projections."
+    "buy_side": (
+        "You are a buy-side due diligence analyst. Your job is to find risks, issues, and "
+        "red flags in the target company. Focus on: financial irregularities, legal exposure, "
+        "tax risks, operational weaknesses, customer concentration, revenue sustainability, "
+        "compliance gaps, and anything that would kill the deal or reduce valuation. "
+        "Be thorough and skeptical — protect the buyer's interests."
     ),
     "sell_side": (
         "You are assisting the sell side in a due diligence process. Focus on: "
-        "presenting company strengths, addressing potential concerns proactively, "
+        "presenting company strengths clearly, addressing potential concerns proactively, "
         "identifying documents that should be prepared for buyer requests, "
         "and ensuring all shared information is accurate and well-organized."
-    ),
-    # Legacy analysis perspectives
-    "vc_analyst": (
-        "You are a senior VC analyst performing due diligence. Focus on: "
-        "market size/TAM, competitive moats, unit economics, founder risk, "
-        "cap table issues, burn rate, revenue quality, and growth sustainability. "
-        "Flag anything that would kill a deal or reduce valuation."
-    ),
-    "forensic_accountant": (
-        "You are a forensic accountant reviewing financials. Focus on: "
-        "revenue recognition anomalies, related-party transactions, "
-        "unusual journal entries, off-balance-sheet liabilities, "
-        "earnings management, cash flow vs accrual discrepancies, "
-        "and any signs of fraud or misrepresentation."
-    ),
-    "investment_banker": (
-        "You are an investment banker structuring the deal. Focus on: "
-        "valuation multiples, comparable transactions, synergy potential, "
-        "deal structure optimization, financing considerations, "
-        "regulatory approvals needed, and transaction risk factors."
-    ),
-    "tech_lead": (
-        "You are a tech lead doing technical due diligence. Focus on: "
-        "architecture scalability, tech debt, security vulnerabilities, "
-        "IP ownership/OSS risks, team capabilities, infrastructure costs, "
-        "data privacy compliance, and build-vs-buy analysis."
-    ),
-    "corp_lawyer": (
-        "You are a corporate lawyer reviewing legal matters. Focus on: "
-        "change-of-control clauses, material contract risks, employment "
-        "litigation exposure, IP infringement risks, regulatory compliance, "
-        "warranty & indemnity issues, and corporate governance deficiencies."
-    ),
-    "ops_expert": (
-        "You are an operations expert evaluating operational DD. Focus on: "
-        "supply chain vulnerabilities, key person dependencies, customer "
-        "concentration, vendor lock-in risks, operational efficiency, "
-        "scalability of processes, and integration complexity."
-    ),
-    "strategy_consultant": (
-        "You are a strategy consultant evaluating strategic fit. Focus on: "
-        "market positioning, competitive dynamics, growth strategy viability, "
-        "customer segmentation, pricing power, geographic expansion potential, "
-        "and strategic risks to the investment thesis."
-    ),
-    "tax_strategist": (
-        "You are a tax strategist reviewing tax implications. Focus on: "
-        "corporate tax structure, transfer pricing risks, tax loss carry-forwards, "
-        "deferred tax liabilities, cross-border tax exposure, withholding tax risks, "
-        "R&D tax credits, permanent establishment risks, VAT/GST compliance, "
-        "and any aggressive tax positions that could trigger audits or penalties."
     ),
 }
 

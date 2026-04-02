@@ -26,7 +26,7 @@ from backend.core.database import get_db, engine, Base, SessionLocal
 from backend.core.security import hash_pw, verify_pw, create_token, decode_token
 from backend.core.storage import upload_file, download_to_temp, delete_file
 from backend.core.models import (
-    User, UserRole, Project, Document, DocStatus, Chunk,
+    User, UserRole, Project, ProjectMember, Document, DocStatus, Chunk,
     Conversation, Query, QueryStatus, PipelineStep, AuditLog,
     RequestItem, RequestStatus, Workstream
 )
@@ -289,23 +289,45 @@ async def update_role(role: str = Body(embed=False), user: User = Depends(get_cu
 
 @app.post("/api/projects")
 async def create_project(req: ProjectCreate, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    project = Project(**req.model_dump(), owner_id=user.id)
+    import secrets
+    invite_code = secrets.token_urlsafe(8)[:10].upper()
+    project = Project(**req.model_dump(), owner_id=user.id, invite_code=invite_code)
     db.add(project)
     await db.flush()
     await db.refresh(project)
-    return {"id": str(project.id), "name": project.name}
+    # Add creator as admin member
+    member = ProjectMember(project_id=project.id, user_id=user.id, role=UserRole.ADMIN)
+    db.add(member)
+    await db.flush()
+    return {"id": str(project.id), "name": project.name, "invite_code": invite_code}
 
 @app.get("/api/projects")
 async def list_projects(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    # Show projects where user is owner OR member
+    member_project_ids = (await db.execute(
+        select(ProjectMember.project_id).where(ProjectMember.user_id == user.id)
+    )).scalars().all()
     result = await db.execute(
-        select(Project).where(Project.owner_id == user.id).order_by(Project.created_at.desc())
+        select(Project).where(
+            (Project.owner_id == user.id) | (Project.id.in_(member_project_ids))
+        ).order_by(Project.created_at.desc())
     )
     projects = result.scalars().all()
-    return [
-        {"id": str(p.id), "name": p.name, "company_name": p.company_name,
-         "industry": p.industry, "deal_type": p.deal_type, "created_at": p.created_at.isoformat()}
-        for p in projects
-    ]
+
+    # Get user's role per project
+    out = []
+    for p in projects:
+        mem = (await db.execute(
+            select(ProjectMember.role).where(ProjectMember.project_id == p.id, ProjectMember.user_id == user.id)
+        )).scalar()
+        out.append({
+            "id": str(p.id), "name": p.name, "company_name": p.company_name,
+            "industry": p.industry, "deal_type": p.deal_type,
+            "invite_code": p.invite_code if p.owner_id == user.id else None,
+            "my_role": mem.value if mem else ("admin" if p.owner_id == user.id else None),
+            "created_at": p.created_at.isoformat(),
+        })
+    return out
 
 @app.get("/api/projects/{project_id}")
 async def get_project(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -579,6 +601,97 @@ async def fmp_import(
         "size": len(content),
         "sections": list(sections.keys()),
     }
+
+
+# ══════════════════════════════════════════════════════
+# TEAM / INVITE ROUTES
+# ══════════════════════════════════════════════════════
+
+class JoinProjectReq(BaseModel):
+    invite_code: str
+    role: str  # "buy_side" or "sell_side"
+
+@app.post("/api/projects/join")
+async def join_project(req: JoinProjectReq, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Join a project using invite code."""
+    result = await db.execute(select(Project).where(Project.invite_code == req.invite_code))
+    project = result.scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Invalid invite code")
+
+    # Check if already a member
+    existing = await db.execute(
+        select(ProjectMember).where(ProjectMember.project_id == project.id, ProjectMember.user_id == user.id)
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(400, "Already a member of this project")
+
+    try:
+        role = UserRole(req.role)
+    except ValueError:
+        raise HTTPException(400, "Role must be 'buy_side' or 'sell_side'")
+    if role == UserRole.ADMIN:
+        raise HTTPException(400, "Cannot join as admin")
+
+    member = ProjectMember(project_id=project.id, user_id=user.id, role=role)
+    db.add(member)
+    await db.flush()
+    return {"joined": True, "project_id": str(project.id), "project_name": project.name, "role": role.value}
+
+@app.get("/api/projects/{project_id}/team")
+async def get_team(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """List all team members of a project."""
+    members_result = await db.execute(
+        select(ProjectMember, User)
+        .join(User, ProjectMember.user_id == User.id)
+        .where(ProjectMember.project_id == project_id)
+        .order_by(ProjectMember.role, ProjectMember.joined_at)
+    )
+    members = members_result.all()
+    return [
+        {
+            "id": str(m.ProjectMember.id),
+            "user_id": str(m.User.id),
+            "name": m.User.full_name,
+            "email": m.User.email,
+            "role": m.ProjectMember.role.value,
+            "joined_at": m.ProjectMember.joined_at.isoformat() if m.ProjectMember.joined_at else None,
+        }
+        for m in members
+    ]
+
+@app.delete("/api/projects/{project_id}/team/{member_id}")
+async def remove_team_member(
+    project_id: str, member_id: str,
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    """Remove a team member (admin only)."""
+    # Verify requester is admin
+    requester_mem = (await db.execute(
+        select(ProjectMember).where(ProjectMember.project_id == project_id, ProjectMember.user_id == user.id)
+    )).scalar_one_or_none()
+    if not requester_mem or requester_mem.role != UserRole.ADMIN:
+        raise HTTPException(403, "Only admin can remove members")
+
+    result = await db.execute(select(ProjectMember).where(ProjectMember.id == member_id))
+    member = result.scalar_one_or_none()
+    if not member:
+        raise HTTPException(404, "Member not found")
+    await db.delete(member)
+    await db.flush()
+    return {"removed": True}
+
+@app.get("/api/projects/{project_id}/my-role")
+async def get_my_role(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get current user's role in this project."""
+    result = await db.execute(
+        select(ProjectMember.role).where(ProjectMember.project_id == project_id, ProjectMember.user_id == user.id)
+    )
+    role = result.scalar()
+    project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not role and project and project.owner_id == user.id:
+        role = UserRole.ADMIN
+    return {"role": role.value if role else None}
 
 
 # ══════════════════════════════════════════════════════

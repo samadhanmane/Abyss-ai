@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { PlusIcon, PencilIcon, TrashIcon, CheckIcon, XMarkIcon } from '@heroicons/react/20/solid';
 import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
 import AbyssLogo from '@/components/ui/AbyssLogo';
-import { apiUpdateProject, apiDeleteProject, type Project } from '@/api/client';
+import { apiUpdateProject, apiDeleteProject, apiJoinProject, type Project } from '@/api/client';
 
 export default function ProjectsPage() {
   const navigate = useNavigate();
@@ -18,8 +18,25 @@ export default function ProjectsPage() {
   const [editName, setEditName] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [showJoin, setShowJoin] = useState(false);
+  const [inviteCode, setInviteCode] = useState('');
+  const [joinRole, setJoinRole] = useState('buy_side');
+  const [joinError, setJoinError] = useState('');
 
   useEffect(() => { loadProjects(); }, []);
+
+  const handleJoin = async () => {
+    if (!inviteCode.trim()) return;
+    setJoinError('');
+    try {
+      const r = await apiJoinProject(inviteCode.trim(), joinRole);
+      setShowJoin(false);
+      setInviteCode('');
+      loadProjects();
+    } catch (e) {
+      setJoinError(e instanceof Error ? e.message : 'Failed to join');
+    }
+  };
 
   const handleCreate = async () => {
     if (!name.trim()) return;
@@ -79,14 +96,50 @@ export default function ProjectsPage() {
         <div className="w-full max-w-[700px]">
           <div className="flex items-center justify-between mb-6">
             <h2 className="font-display font-semibold text-[24px] text-doc-text">Projects</h2>
-            <button
-              onClick={() => setShowNew(!showNew)}
-              className="pressable flex items-center gap-1.5 rounded-full px-5 py-2 text-[13px] font-medium"
-              style={{ background: '#c1464a', color: '#E8E0E1', boxShadow: 'var(--shadow-amber)' }}
-            >
-              <PlusIcon className="w-4 h-4" /> New Project
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={() => { setShowJoin(!showJoin); setShowNew(false); }}
+                className="pressable flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-medium"
+                style={{ background: 'rgba(0,180,216,0.10)', border: '1px solid rgba(0,180,216,0.20)', color: 'var(--glow)' }}
+              >
+                Join Project
+              </button>
+              <button
+                onClick={() => { setShowNew(!showNew); setShowJoin(false); }}
+                className="pressable flex items-center gap-1.5 rounded-full px-5 py-2 text-[13px] font-medium"
+                style={{ background: 'var(--glow)', color: 'var(--abyss)' }}
+              >
+                <PlusIcon className="w-4 h-4" /> New Project
+              </button>
+            </div>
           </div>
+
+          {/* Join project form */}
+          {showJoin && (
+            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}
+              className="glass-deep rounded-[20px] p-6 mb-6 overflow-hidden">
+              <div className="flex gap-3 mb-3">
+                <input value={inviteCode} onChange={e => setInviteCode(e.target.value)}
+                  placeholder="Enter invite code"
+                  className="flex-1 rounded-xl px-4 py-2.5 text-sm outline-none transition-all placeholder:text-doc-text-muted"
+                  style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+                  onFocus={e => { e.currentTarget.style.border = '1px solid rgba(0,180,216,0.60)'; }}
+                  onBlur={e => { e.currentTarget.style.border = '1px solid var(--glass-border)'; }}
+                />
+                <select value={joinRole} onChange={e => setJoinRole(e.target.value)}
+                  className="rounded-xl px-3 py-2.5 text-sm outline-none"
+                  style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}>
+                  <option value="buy_side">Buy Side</option>
+                  <option value="sell_side">Sell Side</option>
+                </select>
+              </div>
+              {joinError && <p className="text-[11px] mb-2" style={{ color: '#ff6b6b' }}>{joinError}</p>}
+              <button onClick={handleJoin} className="pressable rounded-full px-6 py-2 text-sm font-medium"
+                style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+                Join
+              </button>
+            </motion.div>
+          )}
 
           {showNew && (
             <motion.div
@@ -168,14 +221,14 @@ export default function ProjectsPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {p.document_count != null && editingId !== p.id && (
-                    <span className="text-[11px] rounded-full px-3 py-1" style={{ background: 'rgba(128,14,19,0.14)', color: '#800e13' }}>
-                      {p.document_count} docs
-                    </span>
-                  )}
-                  {p.query_count != null && editingId !== p.id && (
-                    <span className="text-[11px] rounded-full px-3 py-1" style={{ background: 'rgba(164,22,26,0.14)', color: 'rgba(200,120,0,1)' }}>
-                      {p.query_count} queries
+                  {(p as any).my_role && editingId !== p.id && (
+                    <span className="text-[9px] font-bold uppercase rounded-full px-2 py-[2px]"
+                      style={{
+                        background: (p as any).my_role === 'admin' ? 'rgba(230,184,0,0.10)' : (p as any).my_role === 'buy_side' ? 'rgba(0,180,216,0.10)' : 'rgba(74,222,128,0.10)',
+                        color: (p as any).my_role === 'admin' ? '#e6b800' : (p as any).my_role === 'buy_side' ? 'var(--glow)' : '#4ade80',
+                        border: `1px solid ${(p as any).my_role === 'admin' ? 'rgba(230,184,0,0.20)' : (p as any).my_role === 'buy_side' ? 'rgba(0,180,216,0.20)' : 'rgba(74,222,128,0.20)'}`,
+                      }}>
+                      {((p as any).my_role || '').replace(/_/g, ' ')}
                     </span>
                   )}
 
