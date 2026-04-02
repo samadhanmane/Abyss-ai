@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { apiListRequests, apiCreateRequest, apiUpdateRequest, apiDeleteRequest, type RequestItem } from '@/api/client';
+import { useState, useEffect, useRef } from 'react';
+import { apiListRequests, apiCreateRequest, apiUpdateRequest, apiDeleteRequest, apiImportRequestList, type RequestItem } from '@/api/client';
 import { useAnalysisStore } from '@/store/analysisStore';
 
 const WS_TABS = [
@@ -26,6 +26,11 @@ export default function RequestListSection() {
   const [showAdd, setShowAdd] = useState(false);
   const [newItem, setNewItem] = useState({ workstream: 'legal', audit_field: '', question: '', priority: 'medium' });
   const [loading, setLoading] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const load = async () => {
     if (!project) return;
@@ -54,6 +59,36 @@ export default function RequestListSection() {
   const handleDelete = async (id: string) => {
     await apiDeleteRequest(id);
     await load();
+  };
+
+  const handleImport = async () => {
+    if (!project || !importText.trim()) return;
+    setImporting(true);
+    setImportResult('');
+    try {
+      const r = await apiImportRequestList(project.id, importText.trim());
+      setImportResult(`Imported ${r.imported} items`);
+      setImportText('');
+      setShowImport(false);
+      await load();
+      setTimeout(() => setImportResult(''), 3000);
+    } catch (e) {
+      setImportResult(e instanceof Error ? e.message : 'Import failed');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setImportText(ev.target?.result as string || '');
+      setShowImport(true);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   const grouped = WS_TABS.filter(t => t.value).reduce((acc, t) => {
@@ -97,11 +132,20 @@ export default function RequestListSection() {
             </button>
           ))}
         </div>
-        <button onClick={() => setShowAdd(!showAdd)}
-          className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium flex items-center gap-1"
-          style={{ background: 'rgba(0,180,216,0.10)', border: '1px solid rgba(0,180,216,0.20)', color: 'var(--glow)' }}>
-          + Add Request
-        </button>
+        <div className="flex gap-2">
+          <input type="file" ref={fileInputRef} className="hidden" accept=".txt,.csv,.md,.doc,.docx" onChange={handleFileUpload} />
+          <button onClick={() => showImport ? setShowImport(false) : fileInputRef.current?.click()}
+            className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium flex items-center gap-1"
+            style={{ background: 'rgba(0,180,216,0.06)', border: '1px solid rgba(0,180,216,0.14)', color: 'var(--text-abyss)' }}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            Import List
+          </button>
+          <button onClick={() => setShowAdd(!showAdd)}
+            className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium flex items-center gap-1"
+            style={{ background: 'rgba(0,180,216,0.10)', border: '1px solid rgba(0,180,216,0.20)', color: 'var(--glow)' }}>
+            + Add Request
+          </button>
+        </div>
       </div>
 
       {/* Add form */}
@@ -137,6 +181,44 @@ export default function RequestListSection() {
             {loading ? 'Adding...' : 'Add'}
           </button>
         </div>
+      )}
+
+      {/* Import form */}
+      {showImport && (
+        <div className="glass rounded-2xl p-4 mb-4 max-w-[800px] mx-auto" style={{ border: '1px solid var(--glass-border)' }}>
+          <p className="text-[11px] mb-2" style={{ color: 'var(--text-mid)' }}>
+            Paste or upload a request list. AI will parse it into structured items with workstream, audit field, and priority.
+          </p>
+          <textarea
+            value={importText}
+            onChange={e => setImportText(e.target.value)}
+            placeholder={"1. Share Purchase Agreement\n2. All VAT returns for last 3 years\n3. Revenue breakdown by customer\n4. Employment contracts for key personnel\n..."}
+            rows={6}
+            className="w-full rounded-lg px-3 py-2 text-[12px] outline-none resize-none mb-3"
+            style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+          />
+          <div className="flex items-center gap-3">
+            <button onClick={handleImport} disabled={importing || !importText.trim()}
+              className="pressable rounded-lg px-4 py-1.5 text-[12px] font-medium"
+              style={{ background: 'var(--glow)', color: 'var(--abyss)', opacity: importing ? 0.6 : 1 }}>
+              {importing ? 'Parsing...' : `Import (${importText.trim().split('\n').filter(l => l.trim()).length} lines)`}
+            </button>
+            <button onClick={() => fileInputRef.current?.click()}
+              className="text-[11px]" style={{ color: 'var(--glow)' }}>
+              Upload .txt file
+            </button>
+            <button onClick={() => { setShowImport(false); setImportText(''); }}
+              className="text-[11px]" style={{ color: 'var(--text-abyss)' }}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {importResult && (
+        <p className="text-center text-[11px] mb-3" style={{ color: importResult.includes('fail') ? '#ff6b6b' : 'var(--glow)' }}>
+          {importResult}
+        </p>
       )}
 
       {/* Request items table */}

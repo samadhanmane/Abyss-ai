@@ -865,6 +865,85 @@ async def request_list_summary(project_id: str, db: AsyncSession = Depends(get_d
     }
 
 
+class ImportRequestListReq(BaseModel):
+    project_id: str
+    text: str
+
+@app.post("/api/requests/import")
+async def import_request_list(
+    req: ImportRequestListReq,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Parse raw text into structured request items using LLM."""
+    if not req.text.strip():
+        raise HTTPException(400, "Empty text")
+
+    from backend.modules.agent.pipeline import llm_call
+
+    prompt = f"""Parse this due diligence request list into structured items.
+Each item needs a workstream (legal, tax, or commercial), an audit field name, and the question/request.
+
+TEXT:
+{req.text[:3000]}
+
+Return ONLY valid JSON array (no markdown):
+[
+  {{"workstream": "legal|tax|commercial", "audit_field": "short field name", "question": "what is being requested", "priority": "high|medium|low"}}
+]
+
+Rules:
+- Classify each item into legal, tax, or commercial workstream
+- audit_field should be a short category (e.g. "Share Purchase Agreement", "VAT Returns", "Revenue Breakdown")
+- question is the full request text
+- Default priority to "medium" unless urgency is indicated
+- If a line is unclear, still include it with best-guess classification"""
+
+    try:
+        response = await asyncio.to_thread(llm_call, None, prompt, max_tokens=2000)
+        text = response.strip()
+        if "```" in text:
+            parts = text.split("```")
+            for part in parts:
+                p = part.strip()
+                if p.startswith("json"):
+                    p = p[4:].strip()
+                if p.startswith("["):
+                    text = p
+                    break
+        start = text.find("[")
+        end = text.rfind("]")
+        if start != -1 and end != -1:
+            text = text[start:end + 1]
+        items = json.loads(text)
+    except Exception as e:
+        raise HTTPException(500, f"Failed to parse request list: {str(e)}")
+
+    created = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        ws_str = item.get("workstream", "commercial")
+        try:
+            ws = Workstream(ws_str)
+        except ValueError:
+            ws = Workstream.COMMERCIAL
+
+        ri = RequestItem(
+            project_id=req.project_id,
+            workstream=ws,
+            audit_field=item.get("audit_field", "General")[:255],
+            question=item.get("question", "")[:2000],
+            priority=item.get("priority", "medium"),
+            requested_by=user.id,
+        )
+        db.add(ri)
+        created.append({"workstream": ws.value, "audit_field": ri.audit_field, "question": ri.question})
+
+    await db.flush()
+    return {"imported": len(created), "items": created}
+
+
 # ══════════════════════════════════════════════════════
 # FOLDER ROUTES (Data Room)
 # ══════════════════════════════════════════════════════

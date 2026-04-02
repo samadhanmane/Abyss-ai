@@ -539,6 +539,10 @@ export async function apiDeleteRequest(itemId: string): Promise<{ deleted: boole
   return request(`/requests/${itemId}`, { method: 'DELETE' });
 }
 
+export async function apiImportRequestList(projectId: string, text: string): Promise<{ imported: number; items: Array<{ workstream: string; audit_field: string; question: string }> }> {
+  return request('/requests/import', { method: 'POST', body: JSON.stringify({ project_id: projectId, text }) });
+}
+
 export async function apiRequestSummary(projectId: string): Promise<{ total: number; by_workstream: Record<string, number>; by_status: Record<string, number>; completion: number }> {
   return request(`/requests/project/${projectId}/summary`);
 }
