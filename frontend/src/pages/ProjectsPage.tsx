@@ -50,11 +50,7 @@ export default function ProjectsPage() {
   const handleOpen = (p: typeof projects[0]) => {
     if (editingId || deletingId) return;
     selectProject(p);
-    if (p.document_count && p.document_count > 0) {
-      navigate('/dashboard');
-    } else {
-      navigate('/');
-    }
+    navigate('/dashboard');
   };
 
   const handleRename = async (id: string) => {
