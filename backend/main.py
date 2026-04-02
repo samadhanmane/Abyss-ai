@@ -74,6 +74,23 @@ async def get_current_user(
     return user
 
 
+async def get_user_project_role(user_id, project_id, db) -> Optional[UserRole]:
+    """Get user's role in a specific project."""
+    result = await db.execute(
+        select(ProjectMember.role).where(
+            ProjectMember.project_id == project_id, ProjectMember.user_id == user_id
+        )
+    )
+    role = result.scalar()
+    if role:
+        return role
+    # Check if owner
+    proj = (await db.execute(select(Project.owner_id).where(Project.id == project_id))).scalar()
+    if proj and str(proj) == str(user_id):
+        return UserRole.ADMIN
+    return None
+
+
 # ── Schemas ────────────────────────────────────────────
 
 class RegisterReq(BaseModel):
@@ -721,7 +738,14 @@ async def get_my_role(project_id: str, user: User = Depends(get_current_user), d
     project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
     if not role and project and project.owner_id == user.id:
         role = UserRole.ADMIN
-    return {"role": role.value if role else None}
+    from backend.core.permissions import ROLE_FEATURES, get_allowed_workstreams
+    features = list(ROLE_FEATURES.get(role, set())) if role else []
+    ws = get_allowed_workstreams(role) if role else None
+    return {
+        "role": role.value if role else None,
+        "features": features,
+        "workstreams": [w.value for w in ws] if ws else None,  # null = all
+    }
 
 
 # ══════════════════════════════════════════════════════
@@ -776,8 +800,15 @@ async def list_request_items(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all request items for a project, optionally filtered by workstream."""
+    """List all request items for a project, filtered by user's workstream access."""
+    from backend.core.permissions import get_allowed_workstreams
+    role = await get_user_project_role(user.id, project_id, db)
+    allowed_ws = get_allowed_workstreams(role) if role else None
+
     query = select(RequestItem).where(RequestItem.project_id == project_id)
+    # Buy side users only see their workstream requests
+    if allowed_ws and role != UserRole.SELL_SIDE:
+        query = query.where(RequestItem.workstream.in_([w.value for w in allowed_ws]))
     if workstream:
         try:
             query = query.where(RequestItem.workstream == Workstream(workstream))
@@ -1512,9 +1543,15 @@ async def reprocess_all_failed(
 
 @app.get("/api/documents/project/{project_id}")
 async def list_documents(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Document).where(Document.project_id == project_id).order_by(Document.created_at.desc())
-    )
+    from backend.core.permissions import get_allowed_workstreams
+    role = await get_user_project_role(user.id, project_id, db)
+    allowed_ws = get_allowed_workstreams(role) if role else None
+
+    query = select(Document).where(Document.project_id == project_id)
+    if allowed_ws:
+        query = query.where(Document.workstream.in_([w.value for w in allowed_ws]))
+    query = query.order_by(Document.created_at.desc())
+    result = await db.execute(query)
     docs = result.scalars().all()
     return [
         {

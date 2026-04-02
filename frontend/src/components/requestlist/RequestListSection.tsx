@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { apiListRequests, apiCreateRequest, apiUpdateRequest, apiDeleteRequest, apiImportRequestList, type RequestItem } from '@/api/client';
+import { apiListRequests, apiCreateRequest, apiUpdateRequest, apiDeleteRequest, apiImportRequestList, apiUploadDocument, apiGetMyRole, type RequestItem } from '@/api/client';
 import { useAnalysisStore } from '@/store/analysisStore';
 
 const WS_TABS = [
@@ -31,6 +31,12 @@ export default function RequestListSection() {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingFor, setUploadingFor] = useState<string | null>(null);
+  const [myRole, setMyRole] = useState<string | null>(null);
+  const isSellSide = myRole === 'sell_side';
+  const isBuySide = myRole?.startsWith('buy_side');
+  const isAdmin = myRole === 'admin';
 
   const load = async () => {
     if (!project) return;
@@ -39,6 +45,37 @@ export default function RequestListSection() {
   };
 
   useEffect(() => { load(); }, [project?.id, wsFilter]);
+
+  // Load role
+  useEffect(() => {
+    if (project) apiGetMyRole(project.id).then(r => setMyRole(r.role)).catch(() => {});
+  }, [project?.id]);
+
+  // Handle sell-side upload against a request item
+  const handleUploadForRequest = async (e: React.ChangeEvent<HTMLInputElement>, requestItemId: string, ws: string) => {
+    const file = e.target.files?.[0];
+    if (!file || !project) return;
+    setUploadingFor(requestItemId);
+    try {
+      const fd = new FormData();
+      fd.append('project_id', project.id);
+      fd.append('file', file);
+      fd.append('workstream', ws);
+      fd.append('request_item_id', requestItemId);
+      // Use raw fetch since we need FormData with extra fields
+      const token = localStorage.getItem('aidd_token');
+      const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
+      await fetch(`${base}/documents/upload`, {
+        method: 'POST',
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        body: fd,
+      });
+      await load();
+    } finally {
+      setUploadingFor(null);
+      e.target.value = '';
+    }
+  };
 
   const handleCreate = async () => {
     if (!project || !newItem.audit_field.trim() || !newItem.question.trim()) return;
@@ -132,6 +169,7 @@ export default function RequestListSection() {
             </button>
           ))}
         </div>
+        {!isSellSide && (
         <div className="flex gap-2">
           <input type="file" ref={fileInputRef} className="hidden" accept=".txt,.csv,.md,.doc,.docx" onChange={handleFileUpload} />
           <button onClick={() => showImport ? setShowImport(false) : fileInputRef.current?.click()}
@@ -146,6 +184,7 @@ export default function RequestListSection() {
             + Add Request
           </button>
         </div>
+        )}
       </div>
 
       {/* Add form */}
@@ -253,19 +292,43 @@ export default function RequestListSection() {
                 <span className="text-[9px] shrink-0" style={{ color: 'var(--glow)' }}>{item.doc_count} doc{item.doc_count > 1 ? 's' : ''}</span>
               )}
 
-              {/* Status dropdown */}
-              <select value={item.status}
-                onChange={e => handleStatusChange(item.id, e.target.value)}
-                className="rounded-full px-2 py-[3px] text-[9px] font-bold uppercase outline-none cursor-pointer shrink-0"
-                style={{ background: sc.bg, border: `1px solid ${sc.border}`, color: sc.text }}>
-                <option value="requested">Requested</option>
-                <option value="uploaded">Uploaded</option>
-                <option value="under_review">Under Review</option>
-                <option value="reviewed">Reviewed</option>
-                <option value="approved">Approved</option>
-              </select>
+              {/* Upload button — Sell Side + Admin */}
+              {(isSellSide || isAdmin) && item.status === 'requested' && (
+                <label className="pressable rounded-full px-2.5 py-[3px] text-[9px] font-medium cursor-pointer shrink-0 flex items-center gap-1"
+                  style={{ background: 'rgba(74,222,128,0.10)', border: '1px solid rgba(74,222,128,0.20)', color: '#4ade80' }}>
+                  {uploadingFor === item.id ? 'Uploading...' : (
+                    <>
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                      Upload
+                    </>
+                  )}
+                  <input type="file" className="hidden" onChange={e => handleUploadForRequest(e, item.id, item.workstream)} />
+                </label>
+              )}
 
-              {/* Delete */}
+              {/* Status dropdown — Buy Side + Admin can change status */}
+              {(isBuySide || isAdmin) && (
+                <select value={item.status}
+                  onChange={e => handleStatusChange(item.id, e.target.value)}
+                  className="rounded-full px-2 py-[3px] text-[9px] font-bold uppercase outline-none cursor-pointer shrink-0"
+                  style={{ background: sc.bg, border: `1px solid ${sc.border}`, color: sc.text }}>
+                  <option value="requested">Requested</option>
+                  <option value="uploaded">Uploaded</option>
+                  <option value="under_review">Under Review</option>
+                  <option value="reviewed">Reviewed</option>
+                  <option value="approved">Approved</option>
+                </select>
+              )}
+
+              {/* Sell Side sees status as read-only badge */}
+              {isSellSide && (
+                <span className="rounded-full px-2 py-[3px] text-[9px] font-bold uppercase shrink-0"
+                  style={{ background: sc.bg, border: `1px solid ${sc.border}`, color: sc.text }}>
+                  {item.status.replace(/_/g, ' ')}
+                </span>
+              )}
+
+              {/* Delete — Buy Side + Admin only */}
               <button onClick={() => handleDelete(item.id)}
                 className="opacity-0 group-hover:opacity-100 transition-opacity pressable p-1 rounded"
                 style={{ color: 'var(--text-abyss)' }}>

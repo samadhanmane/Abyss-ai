@@ -503,7 +503,7 @@ export async function apiRemoveTeamMember(projectId: string, memberId: string): 
   return request(`/projects/${projectId}/team/${memberId}`, { method: 'DELETE' });
 }
 
-export async function apiGetMyRole(projectId: string): Promise<{ role: string | null }> {
+export async function apiGetMyRole(projectId: string): Promise<{ role: string | null; features: string[]; workstreams: string[] | null }> {
   return request(`/projects/${projectId}/my-role`);
 }
 
