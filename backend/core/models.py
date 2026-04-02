@@ -44,7 +44,9 @@ class GUID(TypeDecorator):
 
 class UserRole(str, enum.Enum):
     ADMIN = "admin"
-    BUY_SIDE = "buy_side"
+    BUY_SIDE_LEGAL = "buy_side_legal"
+    BUY_SIDE_TAX = "buy_side_tax"
+    BUY_SIDE_COMMERCIAL = "buy_side_commercial"
     SELL_SIDE = "sell_side"
 
 
@@ -98,7 +100,7 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False, index=True)
     hashed_password = Column(String(255), nullable=False)
     full_name = Column(String(255), nullable=False)
-    role = Column(SQLEnum(UserRole, values_callable=lambda e: [m.value for m in e]), nullable=False, default=UserRole.BUY_SIDE)
+    role = Column(SQLEnum(UserRole, values_callable=lambda e: [m.value for m in e]), nullable=False, default=UserRole.BUY_SIDE_COMMERCIAL)
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
     verification_token = Column(String(255), nullable=True)

@@ -80,7 +80,7 @@ class RegisterReq(BaseModel):
     email: str
     password: str
     full_name: str
-    role: UserRole = UserRole.BUY_SIDE
+    role: UserRole = UserRole.BUY_SIDE_COMMERCIAL
 
 class LoginReq(BaseModel):
     email: str
@@ -255,7 +255,7 @@ async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
             email=email,
             hashed_password=hash_pw(os.urandom(32).hex()),  # random password for OAuth users
             full_name=name,
-            role=UserRole.BUY_SIDE,
+            role=UserRole.BUY_SIDE_COMMERCIAL,
         )
         db.add(user)
         await db.flush()
@@ -609,7 +609,7 @@ async def fmp_import(
 
 class JoinProjectReq(BaseModel):
     invite_code: str
-    role: str  # "buy_side" or "sell_side"
+    role: str  # "buy_side_legal", "buy_side_tax", "buy_side_commercial", or "sell_side"
 
 @app.post("/api/projects/join")
 async def join_project(req: JoinProjectReq, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -629,7 +629,7 @@ async def join_project(req: JoinProjectReq, user: User = Depends(get_current_use
     try:
         role = UserRole(req.role)
     except ValueError:
-        raise HTTPException(400, "Role must be 'buy_side' or 'sell_side'")
+        raise HTTPException(400, "Role must be buy_side_legal, buy_side_tax, buy_side_commercial, or sell_side")
     if role == UserRole.ADMIN:
         raise HTTPException(400, "Cannot join as admin")
 

@@ -12,7 +12,9 @@ const ICON = (d: string) => (
 
 const ROLES = [
   { value: 'admin', label: 'Admin', desc: 'Full access — create projects, manage team, run AI analysis, see all workstreams', icon: ICON('M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5') },
-  { value: 'buy_side', label: 'Buy Side', desc: 'Send document requests, run AI due diligence analysis, review findings and risks', icon: ICON('M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z') },
+  { value: 'buy_side_legal', label: 'Buy Side — Legal', desc: 'Contracts, litigation, IP, regulatory compliance, corporate governance', icon: ICON('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z') },
+  { value: 'buy_side_tax', label: 'Buy Side — Tax', desc: 'Tax structure, transfer pricing, VAT, R&D credits, cross-border exposure', icon: ICON('M4 7h16M4 12h16M4 17h10') },
+  { value: 'buy_side_commercial', label: 'Buy Side — Commercial', desc: 'Revenue quality, EBITDA, working capital, cash flow, financial projections', icon: ICON('M18 20V10M12 20V4M6 20v-6') },
   { value: 'sell_side', label: 'Sell Side', desc: 'Upload documents to the data room, respond to buyer requests, track status', icon: ICON('M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z') },
 ];
 
@@ -67,7 +69,7 @@ export default function RoleSelectPage() {
           </div>
         )}
 
-        <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-5 w-full max-w-[750px]">
+        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 w-full max-w-[950px]">
           {ROLES.map((r, i) => {
             const isActive = user?.role === r.value;
             const isLoading = loading === r.value;

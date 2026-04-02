@@ -20,7 +20,7 @@ export default function ProjectsPage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
-  const [joinRole, setJoinRole] = useState('buy_side');
+  const [joinRole, setJoinRole] = useState('buy_side_commercial');
   const [joinError, setJoinError] = useState('');
 
   useEffect(() => { loadProjects(); }, []);
@@ -125,7 +125,9 @@ export default function ProjectsPage() {
                 <select value={joinRole} onChange={e => setJoinRole(e.target.value)}
                   className="rounded-xl px-3 py-2.5 text-sm outline-none"
                   style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}>
-                  <option value="buy_side">Buy Side</option>
+                  <option value="buy_side_legal">Buy Side — Legal</option>
+                  <option value="buy_side_tax">Buy Side — Tax</option>
+                  <option value="buy_side_commercial">Buy Side — Commercial</option>
                   <option value="sell_side">Sell Side</option>
                 </select>
               </div>

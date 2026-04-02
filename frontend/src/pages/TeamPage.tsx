@@ -5,7 +5,9 @@ import { useAnalysisStore } from '@/store/analysisStore';
 
 const ROLE_LABEL: Record<string, { label: string; color: string }> = {
   admin: { label: 'Admin', color: '#e6b800' },
-  buy_side: { label: 'Buy Side', color: 'var(--glow)' },
+  buy_side_legal: { label: 'Buy Side — Legal', color: 'var(--glow)' },
+  buy_side_tax: { label: 'Buy Side — Tax', color: 'var(--ray)' },
+  buy_side_commercial: { label: 'Buy Side — Commercial', color: '#48CAE4' },
   sell_side: { label: 'Sell Side', color: '#4ade80' },
 };
 
@@ -26,7 +28,7 @@ export default function TeamPage() {
     setMembers(m => m.filter(x => x.id !== memberId));
   };
 
-  const buySide = members.filter(m => m.role === 'buy_side');
+  const buySide = members.filter(m => m.role.startsWith('buy_side'));
   const sellSide = members.filter(m => m.role === 'sell_side');
   const admins = members.filter(m => m.role === 'admin');
 
