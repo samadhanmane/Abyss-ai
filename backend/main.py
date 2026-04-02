@@ -588,6 +588,7 @@ async def fmp_import(
 async def upload_document(
     project_id: str = Form(...),
     file: UploadFile = File(...),
+    background_tasks: BackgroundTasks = None,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -612,12 +613,23 @@ async def upload_document(
         file_size=len(content),
         mime_type=file.content_type,
         uploaded_by=user.id,
+        status=DocStatus.PROCESSING,
     )
     db.add(doc)
     await db.flush()
     await db.refresh(doc)
 
-    return {"id": str(doc.id), "filename": file.filename, "status": "uploaded", "size": len(content)}
+    # Auto-process immediately in background
+    if background_tasks:
+        background_tasks.add_task(
+            _process_document_bg,
+            doc_id=str(doc.id),
+            file_path=doc.file_path,
+            original_name=file.filename,
+            project_id=project_id,
+        )
+
+    return {"id": str(doc.id), "filename": file.filename, "status": "processing", "size": len(content)}
 
 
 class UrlUploadReq(BaseModel):
@@ -852,6 +864,48 @@ async def process_document(
     )
 
     return {"id": str(doc.id), "status": "processing", "message": "Processing started"}
+
+
+@app.post("/api/documents/project/{project_id}/reprocess-all")
+async def reprocess_all_failed(
+    project_id: str,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Reprocess all failed and unprocessed documents in a project."""
+    result = await db.execute(
+        select(Document).where(
+            Document.project_id == project_id,
+            Document.status.in_([DocStatus.FAILED, DocStatus.UPLOADED])
+        )
+    )
+    docs = result.scalars().all()
+    if not docs:
+        return {"reprocessing": 0, "message": "No failed or unprocessed documents found"}
+
+    for doc in docs:
+        # Clear old error and chunks
+        doc.status = DocStatus.PROCESSING
+        doc.error_message = None
+        doc.chunk_count = 0
+        # Delete old chunks if any (partial processing)
+        old_chunks = (await db.execute(
+            select(Chunk).where(Chunk.document_id == doc.id)
+        )).scalars().all()
+        for c in old_chunks:
+            await db.delete(c)
+
+        background_tasks.add_task(
+            _process_document_bg,
+            doc_id=str(doc.id),
+            file_path=doc.file_path,
+            original_name=doc.original_name,
+            project_id=project_id,
+        )
+
+    await db.flush()
+    return {"reprocessing": len(docs), "message": f"Reprocessing {len(docs)} documents"}
 
 
 @app.get("/api/documents/project/{project_id}")

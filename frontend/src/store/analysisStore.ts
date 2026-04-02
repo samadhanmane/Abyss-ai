@@ -215,8 +215,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
           const r = await apiUploadDocument(proj.id, real, (percent) => {
             set(s => ({ files: s.files.map(x => x.id === f.id ? { ...x, progress: percent } : x) }));
           });
-          // Trigger processing — returns immediately, backend processes in background
-          apiProcessDocument(r.id).catch(() => {});
+          // Backend auto-processes on upload — no separate call needed
           set(s => ({ files: s.files.map(x => x.id === f.id ? { ...x, status: 'done' as const, progress: 100 } : x) }));
         } catch {
           set(s => ({ files: s.files.map(x => x.id === f.id ? { ...x, status: 'error' as const } : x) }));

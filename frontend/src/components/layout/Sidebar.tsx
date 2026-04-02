@@ -7,6 +7,7 @@ import type { UploadedFile } from '@/types/analysis';
 import DocumentViewer from '@/components/doc/DocumentViewer';
 import DepthMeter from '@/components/ui/DepthMeter';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import { apiReprocessAll } from '@/api/client';
 
 const dotOpacity: Record<UploadedFile['type'], string> = {
   pdf: 'rgba(0,212,255,1.0)',
@@ -133,11 +134,14 @@ export default function Sidebar() {
               {d.filename}
             </span>
             {d.status === 'processing' && (
-              <span
-                className="text-[9px] flex-shrink-0 animate-pulse hidden lg:block"
-                style={{ color: 'var(--ray)' }}
-              >
+              <span className="text-[9px] flex-shrink-0 animate-pulse hidden lg:block" style={{ color: 'var(--ray)' }}>
                 Processing…
+              </span>
+            )}
+            {d.status === 'failed' && (
+              <span className="text-[9px] flex-shrink-0 hidden lg:block" style={{ color: '#ff6b6b' }}
+                title={d.error || 'Processing failed'}>
+                Failed
               </span>
             )}
             <div className="flex items-center gap-[2px] flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -191,6 +195,25 @@ export default function Sidebar() {
             </div>
           </motion.div>
         ))}
+
+        {/* Reprocess failed docs button */}
+        {documents.some(d => d.status === 'failed' || d.status === 'uploaded') && currentProject && (
+          <button
+            onClick={async () => {
+              try {
+                await apiReprocessAll(currentProject.id);
+                loadDocuments();
+              } catch {}
+            }}
+            className="pressable w-full rounded-xl px-3 py-2 text-[10px] font-medium flex items-center justify-center gap-1.5 mt-1 mb-1"
+            style={{ background: 'rgba(255,80,80,0.08)', border: '1px solid rgba(255,80,80,0.18)', color: '#ff6b6b' }}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>
+            </svg>
+            Reprocess {documents.filter(d => d.status === 'failed' || d.status === 'uploaded').length} failed
+          </button>
+        )}
 
         {/* Pending uploads */}
         {files.map((f, i) => (

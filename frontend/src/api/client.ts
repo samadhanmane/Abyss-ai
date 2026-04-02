@@ -203,6 +203,10 @@ export async function apiListDocuments(projectId: string): Promise<DocInfo[]> {
   return request(`/documents/project/${projectId}`);
 }
 
+export async function apiReprocessAll(projectId: string): Promise<{ reprocessing: number; message: string }> {
+  return request(`/documents/project/${projectId}/reprocess-all`, { method: 'POST' });
+}
+
 export async function apiDeleteDocument(docId: string): Promise<{ deleted: boolean; id: string; chunks_removed: number }> {
   return request(`/documents/${docId}`, { method: 'DELETE' });
 }
