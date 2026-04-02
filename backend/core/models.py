@@ -119,7 +119,9 @@ class Project(Base):
     industry = Column(String(255))
     deal_type = Column(String(100))
     description = Column(Text)
-    invite_code = Column(String(20), unique=True, nullable=True)
+    invite_code = Column(String(20), unique=True, nullable=True)  # legacy, keep for compat
+    buy_invite_code = Column(String(20), unique=True, nullable=True)
+    sell_invite_code = Column(String(20), unique=True, nullable=True)
     owner_id = Column(GUID(), ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 

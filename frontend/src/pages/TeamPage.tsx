@@ -35,12 +35,21 @@ export default function TeamPage() {
   return (
     <div className="max-w-3xl mx-auto">
       <h2 className="font-display font-semibold text-[20px] mb-1" style={{ color: 'var(--text-bright)' }}>Team</h2>
-      <p className="text-[12px] mb-6" style={{ color: 'var(--text-abyss)' }}>
+      <p className="text-[12px] mb-3" style={{ color: 'var(--text-abyss)' }}>
         {members.length} member{members.length !== 1 ? 's' : ''} on this project
-        {project?.invite_code && (
-          <> · Invite code: <span className="font-mono" style={{ color: 'var(--glow)' }}>{(project as any).invite_code}</span></>
-        )}
       </p>
+      {(project as any)?.buy_invite_code && (
+        <div className="glass rounded-xl px-4 py-3 mb-6 flex flex-col sm:flex-row gap-3" style={{ border: '1px solid var(--glass-border)' }}>
+          <div className="flex-1">
+            <p className="text-[9px] uppercase tracking-wide mb-1" style={{ color: 'var(--text-abyss)' }}>Buy Side Invite Code</p>
+            <span className="font-mono text-[14px] font-bold" style={{ color: 'var(--glow)' }}>{(project as any).buy_invite_code}</span>
+          </div>
+          <div className="flex-1">
+            <p className="text-[9px] uppercase tracking-wide mb-1" style={{ color: 'var(--text-abyss)' }}>Sell Side Invite Code</p>
+            <span className="font-mono text-[14px] font-bold" style={{ color: '#4ade80' }}>{(project as any).sell_invite_code}</span>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex gap-2 py-8 justify-center">

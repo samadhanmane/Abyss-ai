@@ -20,18 +20,25 @@ export default function ProjectsPage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
-  const [joinRole, setJoinRole] = useState('buy_side_commercial');
   const [joinError, setJoinError] = useState('');
+  const [joinStep, setJoinStep] = useState<'code' | 'sub-role'>('code');
+  const [joinProjectName, setJoinProjectName] = useState('');
 
   useEffect(() => { loadProjects(); }, []);
 
-  const handleJoin = async () => {
+  const handleJoin = async (subRole?: string) => {
     if (!inviteCode.trim()) return;
     setJoinError('');
     try {
-      const r = await apiJoinProject(inviteCode.trim(), joinRole);
+      const r = await apiJoinProject(inviteCode.trim(), subRole || '');
+      if (r.needs_sub_role) {
+        setJoinProjectName(r.project_name || '');
+        setJoinStep('sub-role');
+        return;
+      }
       setShowJoin(false);
       setInviteCode('');
+      setJoinStep('code');
       loadProjects();
     } catch (e) {
       setJoinError(e instanceof Error ? e.message : 'Failed to join');
@@ -114,28 +121,57 @@ export default function ProjectsPage() {
           {showJoin && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}
               className="glass-deep rounded-[20px] p-6 mb-6 overflow-hidden">
-              <div className="flex gap-3 mb-3">
-                <input value={inviteCode} onChange={e => setInviteCode(e.target.value)}
-                  placeholder="Enter invite code"
-                  className="flex-1 rounded-xl px-4 py-2.5 text-sm outline-none transition-all placeholder:text-doc-text-muted"
-                  style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
-                  onFocus={e => { e.currentTarget.style.border = '1px solid rgba(0,180,216,0.60)'; }}
-                  onBlur={e => { e.currentTarget.style.border = '1px solid var(--glass-border)'; }}
-                />
-                <select value={joinRole} onChange={e => setJoinRole(e.target.value)}
-                  className="rounded-xl px-3 py-2.5 text-sm outline-none"
-                  style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}>
-                  <option value="buy_side_legal">Buy Side — Legal</option>
-                  <option value="buy_side_tax">Buy Side — Tax</option>
-                  <option value="buy_side_commercial">Buy Side — Commercial</option>
-                  <option value="sell_side">Sell Side</option>
-                </select>
-              </div>
-              {joinError && <p className="text-[11px] mb-2" style={{ color: '#ff6b6b' }}>{joinError}</p>}
-              <button onClick={handleJoin} className="pressable rounded-full px-6 py-2 text-sm font-medium"
-                style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
-                Join
-              </button>
+
+              {joinStep === 'code' ? (
+                <>
+                  <p className="text-[12px] mb-3" style={{ color: 'var(--text-mid)' }}>
+                    Enter the invite code shared by the project admin. The code determines your side (Buy/Sell).
+                  </p>
+                  <div className="flex gap-3 mb-3">
+                    <input value={inviteCode} onChange={e => setInviteCode(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && handleJoin()}
+                      placeholder="e.g. BUY-A7KX9B or SELL-M2PQ4R"
+                      className="flex-1 rounded-xl px-4 py-2.5 text-sm outline-none transition-all placeholder:text-doc-text-muted font-mono"
+                      style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)', letterSpacing: '0.05em' }}
+                      onFocus={e => { e.currentTarget.style.border = '1px solid rgba(0,180,216,0.60)'; }}
+                      onBlur={e => { e.currentTarget.style.border = '1px solid var(--glass-border)'; }}
+                    />
+                  </div>
+                  {joinError && <p className="text-[11px] mb-2" style={{ color: '#ff6b6b' }}>{joinError}</p>}
+                  <button onClick={() => handleJoin()} className="pressable rounded-full px-6 py-2 text-sm font-medium"
+                    style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+                    Join
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-[13px] mb-1 font-medium" style={{ color: 'var(--text-bright)' }}>
+                    Joining: {joinProjectName}
+                  </p>
+                  <p className="text-[12px] mb-4" style={{ color: 'var(--text-abyss)' }}>
+                    You're joining as Buy Side. Select your workstream:
+                  </p>
+                  <div className="grid grid-cols-3 gap-3">
+                    {[
+                      { value: 'buy_side_legal', label: 'Legal', desc: 'Contracts, litigation, IP' },
+                      { value: 'buy_side_tax', label: 'Tax', desc: 'Tax structure, VAT, transfer pricing' },
+                      { value: 'buy_side_commercial', label: 'Commercial', desc: 'Revenue, EBITDA, cash flow' },
+                    ].map(sr => (
+                      <button key={sr.value} onClick={() => handleJoin(sr.value)}
+                        className="glass pressable rounded-xl p-4 text-center transition-all hover:border-[rgba(0,180,216,0.35)]"
+                        style={{ border: '1px solid var(--glass-border)' }}>
+                        <p className="text-[13px] font-semibold" style={{ color: 'var(--text-bright)' }}>{sr.label}</p>
+                        <p className="text-[10px] mt-1" style={{ color: 'var(--text-abyss)' }}>{sr.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                  {joinError && <p className="text-[11px] mt-2" style={{ color: '#ff6b6b' }}>{joinError}</p>}
+                  <button onClick={() => { setJoinStep('code'); setJoinError(''); }}
+                    className="mt-3 text-[11px]" style={{ color: 'var(--glow)' }}>
+                    ← Back
+                  </button>
+                </>
+              )}
             </motion.div>
           )}
 

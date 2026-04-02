@@ -491,8 +491,8 @@ export interface TeamMember {
   joined_at: string | null;
 }
 
-export async function apiJoinProject(inviteCode: string, role: string): Promise<{ joined: boolean; project_id: string; project_name: string; role: string }> {
-  return request('/projects/join', { method: 'POST', body: JSON.stringify({ invite_code: inviteCode, role }) });
+export async function apiJoinProject(inviteCode: string, subRole?: string): Promise<{ joined: boolean; needs_sub_role?: boolean; side?: string; project_id?: string; project_name?: string; role?: string; options?: string[] }> {
+  return request('/projects/join', { method: 'POST', body: JSON.stringify({ invite_code: inviteCode, sub_role: subRole || null }) });
 }
 
 export async function apiGetTeam(projectId: string): Promise<TeamMember[]> {

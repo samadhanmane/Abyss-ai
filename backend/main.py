@@ -290,8 +290,9 @@ async def update_role(role: str = Body(embed=False), user: User = Depends(get_cu
 @app.post("/api/projects")
 async def create_project(req: ProjectCreate, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     import secrets
-    invite_code = secrets.token_urlsafe(8)[:10].upper()
-    project = Project(**req.model_dump(), owner_id=user.id, invite_code=invite_code)
+    buy_code = "BUY-" + secrets.token_urlsafe(5)[:6].upper()
+    sell_code = "SELL-" + secrets.token_urlsafe(5)[:6].upper()
+    project = Project(**req.model_dump(), owner_id=user.id, buy_invite_code=buy_code, sell_invite_code=sell_code)
     db.add(project)
     await db.flush()
     await db.refresh(project)
@@ -299,7 +300,7 @@ async def create_project(req: ProjectCreate, user: User = Depends(get_current_us
     member = ProjectMember(project_id=project.id, user_id=user.id, role=UserRole.ADMIN)
     db.add(member)
     await db.flush()
-    return {"id": str(project.id), "name": project.name, "invite_code": invite_code}
+    return {"id": str(project.id), "name": project.name, "buy_invite_code": buy_code, "sell_invite_code": sell_code}
 
 @app.get("/api/projects")
 async def list_projects(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -323,7 +324,8 @@ async def list_projects(user: User = Depends(get_current_user), db: AsyncSession
         out.append({
             "id": str(p.id), "name": p.name, "company_name": p.company_name,
             "industry": p.industry, "deal_type": p.deal_type,
-            "invite_code": p.invite_code if p.owner_id == user.id else None,
+            "buy_invite_code": p.buy_invite_code if p.owner_id == user.id else None,
+            "sell_invite_code": p.sell_invite_code if p.owner_id == user.id else None,
             "my_role": mem.value if mem else ("admin" if p.owner_id == user.id else None),
             "created_at": p.created_at.isoformat(),
         })
@@ -609,13 +611,27 @@ async def fmp_import(
 
 class JoinProjectReq(BaseModel):
     invite_code: str
-    role: str  # "buy_side_legal", "buy_side_tax", "buy_side_commercial", or "sell_side"
+    sub_role: Optional[str] = None  # only for buy side: "buy_side_legal", "buy_side_tax", "buy_side_commercial"
 
 @app.post("/api/projects/join")
 async def join_project(req: JoinProjectReq, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """Join a project using invite code."""
-    result = await db.execute(select(Project).where(Project.invite_code == req.invite_code))
+    """Join a project using invite code. Code determines buy/sell side."""
+    code = req.invite_code.strip().upper()
+
+    # Find project by buy or sell code
+    project = None
+    side = None
+
+    result = await db.execute(select(Project).where(Project.buy_invite_code == code))
     project = result.scalar_one_or_none()
+    if project:
+        side = "buy"
+    else:
+        result = await db.execute(select(Project).where(Project.sell_invite_code == code))
+        project = result.scalar_one_or_none()
+        if project:
+            side = "sell"
+
     if not project:
         raise HTTPException(404, "Invalid invite code")
 
@@ -626,12 +642,26 @@ async def join_project(req: JoinProjectReq, user: User = Depends(get_current_use
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Already a member of this project")
 
-    try:
-        role = UserRole(req.role)
-    except ValueError:
-        raise HTTPException(400, "Role must be buy_side_legal, buy_side_tax, buy_side_commercial, or sell_side")
-    if role == UserRole.ADMIN:
-        raise HTTPException(400, "Cannot join as admin")
+    if side == "sell":
+        role = UserRole.SELL_SIDE
+    else:
+        # Buy side — need sub-role
+        if not req.sub_role:
+            # Return that sub-role selection is needed
+            return {
+                "joined": False,
+                "needs_sub_role": True,
+                "side": "buy",
+                "project_id": str(project.id),
+                "project_name": project.name,
+                "options": ["buy_side_legal", "buy_side_tax", "buy_side_commercial"],
+            }
+        try:
+            role = UserRole(req.sub_role)
+            if not req.sub_role.startswith("buy_side_"):
+                raise ValueError()
+        except ValueError:
+            raise HTTPException(400, "Sub-role must be buy_side_legal, buy_side_tax, or buy_side_commercial")
 
     member = ProjectMember(project_id=project.id, user_id=user.id, role=role)
     db.add(member)
