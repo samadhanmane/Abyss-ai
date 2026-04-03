@@ -2,7 +2,7 @@
 title: ABYSS AI DD
 emoji: 🌊
 colorFrom: blue
-colorTo: cyan
+colorTo: indigo
 sdk: docker
 pinned: false
 ---
