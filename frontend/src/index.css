@@ -52,6 +52,20 @@
   --shadow-amber: 0 4px 20px rgba(200,120,0,0.15);
 }
 
+/* ── Select / Option dark styling ── */
+select {
+  background: rgba(0,78,106,0.20) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--glass-border) !important;
+}
+select option {
+  background: #0A2535;
+  color: var(--text-bright);
+}
+select:focus {
+  border-color: rgba(0,180,216,0.60) !important;
+}
+
 /* ── Light theme — refined, warm, professional ── */
 [data-theme="light"] {
   --ocean-black:    #F8FAFB;
