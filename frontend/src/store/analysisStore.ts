@@ -449,10 +449,11 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
 
       set(s => ({
         messages: [...s.messages, {
-          id: crypto.randomUUID(), role: 'assistant' as const,
+          id: crypto.randomUUID(), queryId: r.query_id, role: 'assistant' as const,
           text: sa?.summary || r.raw_answer?.slice(0, 300) || 'Done.',
           hasGraph: has, graphType,
           graphData: sa as unknown as Record<string, unknown>,
+          reviewStatus: (r as any).review_status || 'pending_review',
           timestamp: new Date(),
         }],
         isChatLoading: false,

@@ -460,6 +460,15 @@ export async function apiDocumentReport(projectId: string): Promise<DocumentRepo
   return request(`/stats/project/${projectId}/report`);
 }
 
+// ── Human-in-the-Loop Review ─────────────────────────
+
+export async function apiReviewQuery(queryId: string, action: 'approve' | 'reject' | 'edit', editedAnswer?: string, note?: string): Promise<{ id: string; review_status: string }> {
+  return request(`/queries/${queryId}/review`, {
+    method: 'POST',
+    body: JSON.stringify({ action, edited_answer: editedAnswer || null, note: note || null }),
+  });
+}
+
 // ── Document Search + Versions ──────────────────────
 
 export interface SearchResult {

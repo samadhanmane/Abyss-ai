@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import type { ChatMessage as ChatMessageType } from '@/types/analysis';
 import type { StructuredAnswer as SA } from '@/api/client';
+import { apiReviewQuery } from '@/api/client';
 import StructuredAnswerView from './StructuredAnswer';
 
 interface Props {
@@ -16,6 +17,10 @@ export default function ChatMessage({ message }: Props) {
   const [showDetails, setShowDetails] = useState(true);
   const [showRaw, setShowRaw] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [reviewStatus, setReviewStatus] = useState(message.reviewStatus || 'pending_review');
+  const [editingReview, setEditingReview] = useState(false);
+  const [editText, setEditText] = useState('');
+  const [reviewLoading, setReviewLoading] = useState(false);
 
   const handleCopy = useCallback(() => {
     let text = message.text + '\n';
@@ -194,6 +199,81 @@ export default function ChatMessage({ message }: Props) {
               How confident the AI is in this answer based on the quality and relevance of source documents found. Above 70% = high confidence.
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Human-in-the-Loop Review Banner */}
+      {!isUser && message.queryId && (
+        <div className="mb-2 max-w-[74%]">
+          {reviewStatus === 'pending_review' && (
+            <div className="rounded-xl px-4 py-3" style={{ background: 'rgba(230,184,0,0.08)', border: '1px solid rgba(230,184,0,0.20)' }}>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="w-2 h-2 rounded-full" style={{ background: '#e6b800' }} />
+                <span className="text-[11px] font-semibold" style={{ color: '#e6b800' }}>Pending Review</span>
+                <span className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>AI-generated — requires human approval</span>
+              </div>
+              {!editingReview ? (
+                <div className="flex gap-2">
+                  <button onClick={async () => {
+                    setReviewLoading(true);
+                    try { await apiReviewQuery(message.queryId!, 'approve'); setReviewStatus('approved'); } finally { setReviewLoading(false); }
+                  }} disabled={reviewLoading}
+                    className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium"
+                    style={{ background: 'rgba(74,222,128,0.12)', border: '1px solid rgba(74,222,128,0.25)', color: '#4ade80' }}>
+                    Approve
+                  </button>
+                  <button onClick={() => { setEditingReview(true); setEditText(message.text); }}
+                    className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium"
+                    style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}>
+                    Edit & Approve
+                  </button>
+                  <button onClick={async () => {
+                    setReviewLoading(true);
+                    try { await apiReviewQuery(message.queryId!, 'reject'); setReviewStatus('rejected'); } finally { setReviewLoading(false); }
+                  }} disabled={reviewLoading}
+                    className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium"
+                    style={{ background: 'rgba(255,80,80,0.08)', border: '1px solid rgba(255,80,80,0.18)', color: '#ff6b6b' }}>
+                    Reject
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <textarea value={editText} onChange={e => setEditText(e.target.value)} rows={3}
+                    className="w-full rounded-lg px-3 py-2 text-[12px] outline-none resize-none mb-2"
+                    style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }} />
+                  <div className="flex gap-2">
+                    <button onClick={async () => {
+                      setReviewLoading(true);
+                      try { await apiReviewQuery(message.queryId!, 'edit', editText); setReviewStatus('edited'); } finally { setReviewLoading(false); setEditingReview(false); }
+                    }} disabled={reviewLoading}
+                      className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium"
+                      style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+                      Save & Approve
+                    </button>
+                    <button onClick={() => setEditingReview(false)} className="text-[11px]" style={{ color: 'var(--text-abyss)' }}>Cancel</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {reviewStatus === 'approved' && (
+            <div className="flex items-center gap-2 rounded-lg px-3 py-1.5" style={{ background: 'rgba(74,222,128,0.06)', border: '1px solid rgba(74,222,128,0.15)' }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>
+              <span className="text-[10px] font-medium" style={{ color: '#4ade80' }}>Approved</span>
+            </div>
+          )}
+          {reviewStatus === 'edited' && (
+            <div className="flex items-center gap-2 rounded-lg px-3 py-1.5" style={{ background: 'rgba(0,180,216,0.06)', border: '1px solid rgba(0,180,216,0.15)' }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--glow)" strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              <span className="text-[10px] font-medium" style={{ color: 'var(--glow)' }}>Edited & Approved</span>
+            </div>
+          )}
+          {reviewStatus === 'rejected' && (
+            <div className="flex items-center gap-2 rounded-lg px-3 py-1.5" style={{ background: 'rgba(255,80,80,0.06)', border: '1px solid rgba(255,80,80,0.15)' }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ff6b6b" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              <span className="text-[10px] font-medium" style={{ color: '#ff6b6b' }}>Rejected</span>
+            </div>
+          )}
         </div>
       )}
 

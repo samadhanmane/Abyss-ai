@@ -1885,6 +1885,7 @@ async def list_conversation_queries(
             "id": str(q.id), "question": q.original_question, "status": q.status.value,
             "confidence": q.confidence, "structured_answer": q.structured_answer,
             "sources_count": len(q.sources_used or []), "audit_passed": q.audit_passed,
+            "review_status": q.review_status or "pending_review",
             "processing_time_ms": q.processing_time_ms, "created_at": q.created_at.isoformat(),
         }
         for q in queries
@@ -1990,6 +1991,7 @@ async def create_query(
             "query_id": str(query.id),
             "conversation_id": convo_id,
             "status": query.status.value,
+            "review_status": "pending_review",
             "structured_answer": result["structured_answer"],
             "raw_answer": result["raw_answer"],
             "pipeline": result["steps"],
@@ -2069,6 +2071,53 @@ async def get_query_detail(query_id: str, user: User = Depends(get_current_user)
             for s in steps
         ],
         "created_at": q.created_at.isoformat(),
+    }
+
+
+# ══════════════════════════════════════════════════════
+# HUMAN-IN-THE-LOOP REVIEW
+# ══════════════════════════════════════════════════════
+
+class ReviewAction(BaseModel):
+    action: str  # "approve", "reject", "edit"
+    edited_answer: Optional[str] = None
+    note: Optional[str] = None
+
+@app.post("/api/queries/{query_id}/review")
+async def review_query(
+    query_id: str,
+    req: ReviewAction,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Approve, reject, or edit an AI-generated answer."""
+    result = await db.execute(select(Query).where(Query.id == query_id))
+    q = result.scalar_one_or_none()
+    if not q:
+        raise HTTPException(404, "Query not found")
+
+    if req.action == "approve":
+        q.review_status = "approved"
+    elif req.action == "reject":
+        q.review_status = "rejected"
+    elif req.action == "edit":
+        if not req.edited_answer:
+            raise HTTPException(400, "edited_answer required for edit action")
+        q.review_status = "edited"
+        q.edited_answer = req.edited_answer
+    else:
+        raise HTTPException(400, "action must be approve, reject, or edit")
+
+    q.reviewed_by = user.id
+    q.reviewed_at = datetime.now(timezone.utc)
+    q.review_note = req.note
+    await db.flush()
+
+    return {
+        "id": str(q.id),
+        "review_status": q.review_status,
+        "reviewed_by": str(user.id),
+        "reviewed_at": q.reviewed_at.isoformat(),
     }
 
 

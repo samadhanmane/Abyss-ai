@@ -46,11 +46,13 @@ export interface AnalysisResult {
 
 export interface ChatMessage {
   id: string;
+  queryId?: string;  // backend query ID for review actions
   role: 'user' | 'assistant';
   text: string;
   hasGraph: boolean;
   graphType?: 'bar' | 'line' | 'ring' | 'gauge' | null;
   graphData?: Record<string, unknown>;
+  reviewStatus?: 'pending_review' | 'approved' | 'rejected' | 'edited';
   timestamp: Date;
 }
 

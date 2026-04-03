@@ -299,6 +299,13 @@ class Query(Base):
     token_count = Column(Integer)
     error_message = Column(Text)
 
+    # Human-in-the-Loop review
+    review_status = Column(String(20), default="pending_review")  # pending_review, approved, rejected, edited
+    reviewed_by = Column(GUID(), ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    edited_answer = Column(Text, nullable=True)  # reviewer's edited version
+    review_note = Column(Text, nullable=True)  # reviewer's comment
+
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     completed_at = Column(DateTime(timezone=True))
 
