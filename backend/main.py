@@ -3365,42 +3365,92 @@ async def export_xlsx(project_id: str, user: User = Depends(get_current_user), d
 
 @app.middleware("http")
 async def audit_trail_middleware(request: Request, call_next):
-    """Log all API access for audit trail."""
+    """Log all meaningful API access for audit trail."""
     response = await call_next(request)
-    # Only log mutating actions and document access
-    if request.method in ("POST", "PUT", "DELETE") or "/documents/" in str(request.url):
+
+    path = str(request.url.path)
+
+    # Skip: health checks, static files, OPTIONS preflight, audit-trail reads (avoid recursion)
+    skip = path in ("/health", "/") or path.startswith("/assets") or request.method == "OPTIONS" or "/audit-trail/" in path
+    # Skip: GET requests to non-sensitive endpoints
+    if request.method == "GET" and not any(k in path for k in ["/documents/", "/export/", "/dd-test", "/analysis/", "/audit/project/"]):
+        skip = True
+
+    if not skip:
         try:
             from sqlalchemy import text as sql_text
             token = request.headers.get("authorization", "").replace("Bearer ", "")
+            user_id = None
             if token:
                 payload = decode_token(token)
                 if payload:
                     user_id = payload.get("sub")
-                    # Extract project_id from URL if present
-                    path = str(request.url.path)
-                    project_id = None
-                    parts = path.split("/")
-                    for i, p in enumerate(parts):
-                        if p in ("projects", "documents", "requests", "folders", "dd-test", "dd-tests", "audit", "export") and i + 1 < len(parts):
-                            candidate = parts[i + 1]
-                            if len(candidate) > 10:  # UUID-like
-                                project_id = candidate
-                                break
 
-                    async with SessionLocal() as db:
-                        await db.execute(sql_text(
-                            "INSERT INTO audit_logs (id, user_id, project_id, action, resource_type, resource_id, ip_address, created_at) "
-                            "VALUES (gen_random_uuid(), :uid, :pid, :action, :rtype, :rid, :ip, NOW())"
-                        ), {
-                            "uid": user_id, "pid": project_id,
-                            "action": f"{request.method} {path}",
-                            "rtype": parts[2] if len(parts) > 2 else None,
-                            "rid": parts[3] if len(parts) > 3 else None,
-                            "ip": request.client.host if request.client else None,
-                        })
-                        await db.commit()
-        except Exception:
-            pass  # Don't block requests if logging fails
+            # Extract project_id from any position in URL
+            parts = path.split("/")
+            project_id = None
+            for part in parts:
+                if len(part) == 36 and part.count("-") == 4:  # UUID format
+                    project_id = part
+                    break
+
+            # Build human-readable action
+            action_map = {
+                "POST /api/auth/register": "Registered account",
+                "POST /api/auth/login": "Logged in",
+                "POST /api/auth/google": "Google sign-in",
+                "POST /api/projects": "Created project",
+                "POST /api/projects/join": "Joined project",
+                "POST /api/documents/upload": "Uploaded document",
+                "POST /api/documents/upload-url": "Uploaded from URL",
+                "POST /api/queries": "Submitted query",
+                "POST /api/requests": "Created request item",
+                "POST /api/requests/import": "Imported request list",
+                "POST /api/folders": "Created folder",
+                "POST /api/planning/chat": "Planning dialog",
+                "POST /api/fmp/import": "Imported financial data",
+            }
+            raw_action = f"{request.method} {path}"
+            action = action_map.get(f"{request.method} {'/'.join(parts[:4])}", raw_action)
+
+            # Add specifics for delete/update
+            if request.method == "DELETE":
+                resource = parts[3] if len(parts) > 3 else "item"
+                action = f"Deleted {resource}"
+            elif request.method == "PUT":
+                resource = parts[3] if len(parts) > 3 else "item"
+                action = f"Updated {resource}"
+
+            # For GET exports/views
+            if request.method == "GET" and "/export/" in path:
+                fmt = parts[-1] if parts else "file"
+                action = f"Exported {fmt.upper()}"
+            elif request.method == "GET" and "/documents/" in path and "/content" in path:
+                action = "Viewed document"
+            elif request.method == "GET" and "/analysis/" in path:
+                action = f"Ran {parts[-1]} analysis"
+            elif request.method == "GET" and "/audit/project/" in path:
+                action = "Ran audit check"
+            elif request.method == "GET" and "/dd-test" in path:
+                action = "Viewed DD tests"
+
+            resource_type = parts[2] if len(parts) > 2 else None
+
+            if user_id:
+                async with SessionLocal() as db:
+                    await db.execute(sql_text(
+                        "INSERT INTO audit_logs (id, user_id, project_id, action, resource_type, resource_id, ip_address, created_at) "
+                        "VALUES (gen_random_uuid(), :uid, :pid, :action, :rtype, :rid, :ip, NOW())"
+                    ), {
+                        "uid": user_id, "pid": project_id,
+                        "action": action,
+                        "rtype": resource_type,
+                        "rid": parts[-1] if len(parts) > 3 else None,
+                        "ip": request.client.host if request.client else None,
+                    })
+                    await db.commit()
+        except Exception as e:
+            logger.warning(f"Audit trail log failed: {e}")
     return response
 
 
