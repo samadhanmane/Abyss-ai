@@ -160,11 +160,11 @@ export default function RequestListSection() {
       )}
 
       {/* Tabs + Add button */}
-      <div className="flex items-center justify-between mb-4 max-w-[800px] mx-auto">
-        <div className="flex gap-1.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 max-w-[800px] mx-auto">
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
           {WS_TABS.map(t => (
             <button key={t.value} onClick={() => setWsFilter(t.value)}
-              className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium"
+              className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium shrink-0 active:scale-95"
               style={{
                 background: wsFilter === t.value ? 'rgba(0,180,216,0.12)' : 'transparent',
                 border: wsFilter === t.value ? '1px solid rgba(0,180,216,0.25)' : '1px solid transparent',

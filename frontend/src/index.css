@@ -408,3 +408,23 @@ body:has(button:hover, a:hover, [role=button]:hover) #cursor-ring {
   animation: god-ray-pulse 8.2s ease-in-out infinite;
   will-change: opacity;
 }
+
+/* ---- MOBILE IMPROVEMENTS ---- */
+@media (max-width: 1023px) {
+  /* Prevent rubber-banding / overscroll on mobile */
+  html, body {
+    overscroll-behavior: none;
+  }
+  /* Ensure touch targets are at least 44px (Apple HIG) */
+  button, a, [role="button"] {
+    min-height: 36px;
+  }
+  /* Hide scrollbar on horizontal scroll containers */
+  .overflow-x-auto::-webkit-scrollbar { display: none; }
+  .overflow-x-auto { -ms-overflow-style: none; scrollbar-width: none; }
+}
+
+/* Safe area padding for notched phones */
+@supports (padding: env(safe-area-inset-bottom)) {
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+}

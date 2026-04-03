@@ -6,9 +6,10 @@ import { apiGetSummary, apiSaveSummary, apiGenerateSummary } from '@/api/client'
 interface Props {
   className?: string;
   chatRef?: React.RefObject<HTMLDivElement | null>;
+  onMenuToggle?: () => void;
 }
 
-export default function TopBar({ className = '', chatRef }: Props) {
+export default function TopBar({ className = '', chatRef, onMenuToggle }: Props) {
   const { user, logout } = useAuthStore();
   const stats = useAnalysisStore((s) => s.stats);
   const messages = useAnalysisStore((s) => s.messages);
@@ -73,7 +74,7 @@ export default function TopBar({ className = '', chatRef }: Props) {
       };
 
       const projectName = currentProject?.name || 'Untitled';
-      const roleName = (user?.role || 'analyst').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      const roleName = (user?.perspective || user?.role || 'analyst').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
       // ── Header ──
       doc.setFontSize(22); doc.setTextColor(10, 37, 53);
@@ -88,7 +89,7 @@ export default function TopBar({ className = '', chatRef }: Props) {
       doc.setFontSize(9); doc.setTextColor(60);
       doc.text(`Project: ${clean(projectName)}${currentProject?.company_name ? '  |  Company: ' + clean(currentProject.company_name) : ''}${currentProject?.industry ? '  |  Industry: ' + clean(currentProject.industry) : ''}`, M, y);
       y += 5;
-      doc.text(`Role: ${roleName}  |  Exported: ${new Date().toLocaleString()}  |  Docs: ${stats?.documents ?? 0}  |  Chunks: ${stats?.chunks ?? 0}`, M, y);
+      doc.text(`Perspective: ${roleName}  |  Exported: ${new Date().toLocaleString()}  |  Docs: ${stats?.documents ?? 0}  |  Chunks: ${stats?.chunks ?? 0}`, M, y);
       y += 7;
       doc.setDrawColor(210); doc.setLineWidth(0.2);
       doc.line(M, y, pageW - M, y);
@@ -286,6 +287,18 @@ export default function TopBar({ className = '', chatRef }: Props) {
       style={{ borderBottom: '1px solid var(--glass-border-soft)', minHeight: 48 }}
     >
       <div className="flex items-center gap-2 min-w-0">
+        {/* Hamburger — mobile only */}
+        {onMenuToggle && (
+          <button
+            type="button"
+            onClick={onMenuToggle}
+            className="lg:hidden p-1.5 -ml-1 rounded-lg hover:bg-[rgba(0,180,216,0.10)] active:scale-95 transition-all"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-bright)" strokeWidth="2" strokeLinecap="round">
+              <path d="M3 12h18M3 6h18M3 18h18"/>
+            </svg>
+          </button>
+        )}
         <span
           className="font-display font-medium text-sm md:text-base text-doc-text shrink-0"
           style={{ fontFamily: 'DM Sans', fontWeight: 400, color: 'var(--text-bright)' }}
@@ -320,11 +333,10 @@ export default function TopBar({ className = '', chatRef }: Props) {
 
         <button
           type="button"
-          className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)]"
+          className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)] hidden sm:block"
           onClick={() => navigate('/role')}
         >
-          <span className="hidden sm:inline">{user?.role?.replace(/_/g, ' ')}</span>
-          <span className="sm:hidden">{user?.role?.replace(/_/g, ' ').split(' ').map(w => w[0]).join('')}</span>
+          {user?.perspective?.replace(/_/g, ' ') || 'Set perspective'}
         </button>
 
         {/* Export */}

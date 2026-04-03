@@ -103,14 +103,14 @@ export default function AuditPage() {
       <p className="text-[12px] mb-5" style={{ color: 'var(--text-abyss)' }}>DD completeness checks, per-field tests, and custom risk routines</p>
 
       {/* Tabs */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex gap-2 mb-6 overflow-x-auto pb-1 -mx-1 px-1">
         {([
-          { key: 'audit' as Tab, label: 'Completeness Audit' },
-          { key: 'dd-tests' as Tab, label: 'Per-Field Tests' },
-          { key: 'routines' as Tab, label: 'Custom Routines' },
+          { key: 'audit' as Tab, label: 'Completeness' },
+          { key: 'dd-tests' as Tab, label: 'Field Tests' },
+          { key: 'routines' as Tab, label: 'Routines' },
         ]).map(t => (
           <button key={t.key} onClick={() => setTab(t.key)}
-            className="pressable rounded-xl px-4 py-2 text-[12px] font-medium transition-all"
+            className="pressable rounded-xl px-4 py-2 text-[12px] font-medium transition-all shrink-0 active:scale-95"
             style={{
               background: tab === t.key ? 'rgba(0,180,216,0.12)' : 'transparent',
               border: tab === t.key ? '1px solid rgba(0,180,216,0.25)' : '1px solid var(--glass-border)',

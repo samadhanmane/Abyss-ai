@@ -177,35 +177,36 @@ export default function DataRoomPage() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="flex items-center justify-between mb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div>
           <h2 className="font-display font-semibold text-[20px]" style={{ color: 'var(--text-bright)' }}>Data Room</h2>
           <p className="text-[12px]" style={{ color: 'var(--text-abyss)' }}>
             {documents.length} documents · {folders.length} folders
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input type="file" ref={el => { folderUploadRef.current = el; }}
             className="hidden" multiple
             {...{ webkitdirectory: '', directory: '', mozdirectory: '' } as any}
             onChange={handleFolderUpload} />
           <button onClick={() => setShowNewFolder(true)}
-            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium"
+            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium active:scale-95"
             style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
-            New Folder
+            <span className="hidden sm:inline">New Folder</span>
+            <span className="sm:hidden">Folder</span>
           </button>
           <button onClick={() => folderUploadRef.current?.click()} disabled={uploadingFolder}
-            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium"
+            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium active:scale-95 hidden sm:flex"
             style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)', opacity: uploadingFolder ? 0.5 : 1 }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><polyline points="17 8 12 3 7 8"/></svg>
             Upload Folder
           </button>
           <button onClick={() => navigate('/upload')}
-            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium"
+            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium active:scale-95"
             style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            Upload Files
+            Upload
           </button>
         </div>
       </div>
@@ -364,14 +365,14 @@ export default function DataRoomPage() {
             {(d as any).tags?.length > 0 && (d as any).tags.slice(0, 2).map((tag: string, i: number) => (
               <span key={i} className="text-[8px] rounded px-1.5 py-[1px] shrink-0 hidden md:inline" style={{ background: 'rgba(0,180,216,0.06)', color: 'var(--text-abyss)', border: '1px solid rgba(0,180,216,0.10)' }}>{tag}</span>
             ))}
-            {d.chunk_count != null && d.chunk_count > 0 && <span className="text-[9px] shrink-0" style={{ color: 'var(--text-abyss)' }}>{d.chunk_count} chunks</span>}
+            {d.chunk_count != null && d.chunk_count > 0 && <span className="text-[9px] shrink-0 hidden sm:inline" style={{ color: 'var(--text-abyss)' }}>{d.chunk_count} chunks</span>}
 
             {/* Move to folder dropdown */}
             {folders.length > 0 && (
               <select
                 value={(d as any).folder_id || ''}
                 onChange={e => handleMoveDoc(d.id, e.target.value || null)}
-                className="opacity-0 group-hover:opacity-100 transition-opacity text-[9px] rounded px-1 py-0.5 outline-none shrink-0"
+                className="opacity-0 group-hover:opacity-100 transition-opacity text-[9px] rounded px-1 py-0.5 outline-none shrink-0 hidden md:block"
                 style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-mid)' }}
                 onClick={e => e.stopPropagation()}>
                 <option value="">Root</option>
@@ -380,7 +381,7 @@ export default function DataRoomPage() {
             )}
 
             <button onClick={() => deleteDoc(d.id)}
-              className="opacity-0 group-hover:opacity-100 transition-opacity pressable p-1 rounded shrink-0"
+              className="md:opacity-0 md:group-hover:opacity-100 transition-opacity pressable p-1 rounded shrink-0"
               style={{ color: 'var(--text-abyss)' }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
             </button>
