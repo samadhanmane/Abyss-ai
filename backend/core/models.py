@@ -125,6 +125,7 @@ class Project(Base):
     revenue_size = Column(String(100))    # e.g. "€10M-50M"
     deal_value = Column(String(100))      # estimated deal value
     description = Column(Text)
+    executive_summary = Column(Text, nullable=True)  # editable before export
     invite_code = Column(String(20), unique=True, nullable=True)  # legacy, keep for compat
     buy_invite_code = Column(String(20), unique=True, nullable=True)
     sell_invite_code = Column(String(20), unique=True, nullable=True)

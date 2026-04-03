@@ -1,6 +1,7 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useAuthStore, useAnalysisStore } from '@/store/analysisStore';
 import { useNavigate } from 'react-router-dom';
+import { apiGetSummary, apiSaveSummary, apiGenerateSummary } from '@/api/client';
 
 interface Props {
   className?: string;
@@ -14,6 +15,11 @@ export default function TopBar({ className = '', chatRef }: Props) {
   const currentProject = useAnalysisStore((s) => s.currentProject);
   const navigate = useNavigate();
   const initials = user?.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || 'DA';
+
+  // Executive summary for export
+  const [summaryText, setSummaryText] = useState('');
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [showSummaryEditor, setShowSummaryEditor] = useState(false);
 
   // Theme toggle
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -377,7 +383,50 @@ export default function TopBar({ className = '', chatRef }: Props) {
             {!exporting ? (
               <>
                 <h3 className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text-bright)' }}>Export</h3>
-                <p className="text-[12px] mb-4" style={{ color: 'var(--text-abyss)' }}>What would you like to export?</p>
+
+                {/* Executive Summary Editor */}
+                <button onClick={async () => {
+                  if (!showSummaryEditor && currentProject) {
+                    setSummaryLoading(true);
+                    try { const r = await apiGetSummary(currentProject.id); setSummaryText(r.summary || ''); } finally { setSummaryLoading(false); }
+                  }
+                  setShowSummaryEditor(!showSummaryEditor);
+                }}
+                  className="w-full text-left text-[11px] mb-3 flex items-center gap-2 pressable rounded-lg px-3 py-2"
+                  style={{ background: 'rgba(0,180,216,0.06)', border: '1px solid rgba(0,180,216,0.12)', color: 'var(--glow)' }}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                  {showSummaryEditor ? 'Hide Summary Editor' : 'Edit Executive Summary (included in DOCX)'}
+                </button>
+
+                {showSummaryEditor && (
+                  <div className="mb-4 rounded-xl p-3" style={{ background: 'rgba(0,78,106,0.10)', border: '1px solid var(--glass-border)' }}>
+                    <textarea value={summaryText} onChange={e => setSummaryText(e.target.value)}
+                      placeholder="Write or generate an executive summary..."
+                      rows={5} className="w-full rounded-lg px-3 py-2 text-[11px] outline-none resize-none mb-2"
+                      style={{ background: 'rgba(0,78,106,0.15)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)', lineHeight: 1.6 }} />
+                    <div className="flex gap-2">
+                      <button onClick={async () => {
+                        if (!currentProject) return;
+                        setSummaryLoading(true);
+                        try { await apiSaveSummary(currentProject.id, summaryText); } finally { setSummaryLoading(false); }
+                      }} className="pressable rounded-md px-3 py-1 text-[10px] font-medium"
+                        style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+                        Save
+                      </button>
+                      <button onClick={async () => {
+                        if (!currentProject) return;
+                        setSummaryLoading(true);
+                        try { const r = await apiGenerateSummary(currentProject.id); setSummaryText(r.summary); } finally { setSummaryLoading(false); }
+                      }} disabled={summaryLoading}
+                        className="pressable rounded-md px-3 py-1 text-[10px] font-medium"
+                        style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}>
+                        {summaryLoading ? '...' : 'AI Generate'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <p className="text-[12px] mb-3" style={{ color: 'var(--text-abyss)' }}>Choose what to export:</p>
 
                 <div className="space-y-2 mb-4">
                   {/* Q&A Analysis */}

@@ -596,6 +596,20 @@ export async function apiRequestSummary(projectId: string): Promise<{ total: num
   return request(`/requests/project/${projectId}/summary`);
 }
 
+// ── Executive Summary ────────────────────────────────
+
+export async function apiGetSummary(projectId: string): Promise<{ summary: string }> {
+  return request(`/projects/${projectId}/summary`);
+}
+
+export async function apiSaveSummary(projectId: string, summary: string): Promise<{ saved: boolean }> {
+  return request(`/projects/${projectId}/summary`, { method: 'PUT', body: JSON.stringify({ summary }) });
+}
+
+export async function apiGenerateSummary(projectId: string): Promise<{ summary: string }> {
+  return request(`/projects/${projectId}/generate-summary`, { method: 'POST' });
+}
+
 // ── Audit Planning ──────────────────────────────────
 
 export async function apiPlanningChat(projectId: string, message: string, history: Array<{ role: string; content: string }>): Promise<{ response: string; generated_items: number; items_created: number }> {

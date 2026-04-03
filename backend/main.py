@@ -3081,6 +3081,84 @@ Be specific to actual legal language found. If no legal docs found, note that.""
 
 
 # ══════════════════════════════════════════════════════
+# EXECUTIVE SUMMARY
+# ══════════════════════════════════════════════════════
+
+@app.get("/api/projects/{project_id}/summary")
+async def get_executive_summary(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get or auto-generate executive summary."""
+    project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    return {"summary": project.executive_summary or ""}
+
+@app.put("/api/projects/{project_id}/summary")
+async def save_executive_summary(project_id: str, summary: str = Body(..., embed=True), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Save edited executive summary."""
+    project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    project.executive_summary = summary
+    await db.flush()
+    return {"saved": True}
+
+@app.post("/api/projects/{project_id}/generate-summary")
+async def generate_executive_summary(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """AI-generate executive summary from all project data."""
+    project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Project not found")
+
+    # Gather data
+    queries = (await db.execute(
+        select(Query).where(Query.project_id == project_id, Query.structured_answer.isnot(None)).limit(10)
+    )).scalars().all()
+
+    tests = (await db.execute(
+        select(DDTestResult).where(DDTestResult.project_id == project_id).order_by(DDTestResult.created_at.desc()).limit(10)
+    )).scalars().all()
+
+    findings = []
+    for q in queries:
+        sa = q.structured_answer or {}
+        for f in (sa.get("findings") or []):
+            findings.append(f"{f.get('severity','info').upper()}: {f.get('title','')}")
+
+    test_summaries = [f"{t.test_name}: {t.status} ({t.score}/100)" for t in tests]
+
+    from backend.modules.agent.pipeline import llm_call
+
+    prompt = f"""Write a professional executive summary for this M&A due diligence project.
+
+Project: {project.name}
+Company: {project.company_name or 'N/A'}
+Industry: {project.industry or 'N/A'}
+Deal Type: {(project.deal_type or '').replace('_',' ')}
+
+Key Findings:
+{chr(10).join(findings[:15]) or 'No findings yet.'}
+
+DD Test Results:
+{chr(10).join(test_summaries[:10]) or 'No tests run yet.'}
+
+Write 3-5 paragraphs covering:
+1. Deal overview
+2. Key findings and risk areas
+3. Data completeness assessment
+4. Recommendations / next steps
+
+Be professional, concise, and specific. Do not use placeholder text."""
+
+    try:
+        summary = await asyncio.to_thread(llm_call, None, prompt, max_tokens=1500)
+        project.executive_summary = summary
+        await db.flush()
+        return {"summary": summary}
+    except Exception as e:
+        raise HTTPException(500, f"Failed to generate summary: {str(e)}")
+
+
+# ══════════════════════════════════════════════════════
 # EXPORT ROUTES (DOCX + XLSX)
 # ══════════════════════════════════════════════════════
 
@@ -3127,6 +3205,14 @@ async def export_docx(project_id: str, workstream: Optional[str] = None, user: U
     if workstream:
         doc.add_paragraph(f'Workstream: {workstream.upper()}')
     doc.add_paragraph('')
+
+    # Executive Summary
+    if project.executive_summary:
+        doc.add_heading('Executive Summary', level=1)
+        for para in project.executive_summary.split('\n'):
+            if para.strip():
+                doc.add_paragraph(para.strip())
+        doc.add_paragraph('')
 
     # Request List
     doc.add_heading('Request List Status', level=1)
