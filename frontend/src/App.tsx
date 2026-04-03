@@ -39,6 +39,14 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function RequireAuthAndPerspective({ children }: { children: React.ReactNode }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const perspective = useAuthStore((s) => s.user?.perspective);
+  if (!isAuthenticated) return <Navigate to="/signin" />;
+  if (!perspective) return <Navigate to="/role" />;
+  return <>{children}</>;
+}
+
 function WithProjectLayout({ children }: { children: React.ReactNode }) {
   return <RequireAuth><ProjectLayout>{children}</ProjectLayout></RequireAuth>;
 }
@@ -69,7 +77,7 @@ function AppInner() {
 
           {/* Role + Projects */}
           <Route path="/role" element={<RequireAuth><RoleSelectPage /></RequireAuth>} />
-          <Route path="/projects" element={<RequireAuth><ProjectsPage /></RequireAuth>} />
+          <Route path="/projects" element={<RequireAuthAndPerspective><ProjectsPage /></RequireAuthAndPerspective>} />
 
           {/* Project pages (with nav sidebar) */}
           <Route path="/dashboard" element={<WithProjectLayout><DashboardPage /></WithProjectLayout>} />

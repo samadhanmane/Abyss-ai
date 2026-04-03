@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useAnalysisStore } from '@/store/analysisStore';
+import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
 import { apiGetMyRole } from '@/api/client';
 import AbyssLogo from '@/components/ui/AbyssLogo';
 
@@ -23,12 +23,26 @@ const NAV_ITEMS = [
     icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg> },
 ];
 
+const PERSPECTIVE_LABELS: Record<string, string> = {
+  vc_analyst: 'VC Analyst',
+  forensic_accountant: 'Forensic Accountant',
+  investment_banker: 'Investment Banker',
+  tech_lead: 'Tech Lead',
+  corp_lawyer: 'Corporate Lawyer',
+  ops_expert: 'Ops Expert',
+  strategy_consultant: 'Strategy Consultant',
+  tax_strategist: 'Tax Strategist',
+};
+
 export default function NavSidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const project = useAnalysisStore(s => s.currentProject);
+  const { user, updatePerspective } = useAuthStore();
   const [features, setFeatures] = useState<string[]>([]);
   const [role, setRole] = useState<string | null>(null);
+  const [showPerspectiveMenu, setShowPerspectiveMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (project) {
@@ -38,7 +52,20 @@ export default function NavSidebar() {
     }
   }, [project?.id]);
 
+  // Close menu on outside click
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setShowPerspectiveMenu(false);
+      }
+    };
+    if (showPerspectiveMenu) document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [showPerspectiveMenu]);
+
   const visibleItems = NAV_ITEMS.filter(item => features.length === 0 || features.includes(item.feature));
+
+  const perspectiveLabel = user?.perspective ? PERSPECTIVE_LABELS[user.perspective] || user.perspective : 'Set perspective';
 
   return (
     <aside
@@ -78,6 +105,59 @@ export default function NavSidebar() {
           );
         })}
       </nav>
+
+      <div className="px-3 pb-2 relative" ref={menuRef}>
+        {/* Perspective selector */}
+        <button
+          onClick={() => setShowPerspectiveMenu(!showPerspectiveMenu)}
+          className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] transition-colors hover:bg-[rgba(0,180,216,0.06)]"
+          style={{ color: 'var(--glow)', border: '1px solid var(--glass-border)' }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span className="flex-1 text-left truncate">{perspectiveLabel}</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+        </button>
+
+        {showPerspectiveMenu && (
+          <div
+            className="absolute bottom-full left-3 right-3 mb-1 rounded-xl overflow-hidden"
+            style={{
+              background: 'var(--glass-deep)',
+              border: '1px solid var(--glass-border)',
+              boxShadow: '0 -8px 32px rgba(0,0,0,0.4)',
+              maxHeight: 300,
+              overflowY: 'auto',
+            }}
+          >
+            {Object.entries(PERSPECTIVE_LABELS).map(([value, label]) => {
+              const isActive = user?.perspective === value;
+              return (
+                <button
+                  key={value}
+                  onClick={async () => {
+                    await updatePerspective(value);
+                    setShowPerspectiveMenu(false);
+                  }}
+                  className="w-full text-left px-3 py-2 text-[11px] transition-colors hover:bg-[rgba(0,180,216,0.08)] flex items-center gap-2"
+                  style={{ color: isActive ? 'var(--glow)' : 'var(--text-mid)' }}
+                >
+                  {isActive && (
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                      <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                  )}
+                  <span className={isActive ? '' : 'ml-[18px]'}>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       <div className="px-3 pb-5">
         <button

@@ -26,7 +26,7 @@ from backend.core.database import get_db, engine, Base, SessionLocal
 from backend.core.security import hash_pw, verify_pw, create_token, decode_token
 from backend.core.storage import upload_file, download_to_temp, delete_file
 from backend.core.models import (
-    User, UserRole, Project, ProjectMember, Document, DocStatus, Chunk,
+    User, UserRole, Perspective, Project, ProjectMember, Document, DocStatus, Chunk,
     Conversation, Query, QueryStatus, PipelineStep, AuditLog,
     RequestItem, RequestStatus, Workstream, Folder,
     DDTestResult, TestRoutine
@@ -155,6 +155,7 @@ async def register(req: RegisterReq, db: AsyncSession = Depends(get_db)):
     return {
         "token": token,
         "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value,
+                 "perspective": user.perspective.value if user.perspective else None,
                  "is_verified": False},
         "message": "Verification email sent. Please check your inbox."
     }
@@ -240,6 +241,7 @@ async def login(req: LoginReq, db: AsyncSession = Depends(get_db)):
     return {
         "token": token,
         "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value,
+                 "perspective": user.perspective.value if user.perspective else None,
                  "is_verified": getattr(user, 'is_verified', True)}
     }
 
@@ -288,12 +290,14 @@ async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
     token = create_token({"sub": str(user.id), "role": user.role.value})
     return {
         "token": token,
-        "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value}
+        "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value,
+                 "perspective": user.perspective.value if user.perspective else None}
     }
 
 @app.get("/api/auth/me")
 async def me(user: User = Depends(get_current_user)):
     return {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value,
+            "perspective": user.perspective.value if user.perspective else None,
             "is_verified": getattr(user, 'is_verified', True)}
 
 @app.put("/api/auth/role")
@@ -305,6 +309,16 @@ async def update_role(role: str = Body(embed=False), user: User = Depends(get_cu
     user.role = new_role
     await db.flush()
     return {"role": new_role.value}
+
+@app.put("/api/auth/perspective")
+async def update_perspective(perspective: str = Body(embed=False), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    try:
+        new_perspective = Perspective(perspective)
+    except ValueError:
+        raise HTTPException(400, f"Invalid perspective. Choose from: {[p.value for p in Perspective]}")
+    user.perspective = new_perspective
+    await db.flush()
+    return {"perspective": new_perspective.value}
 
 
 # ══════════════════════════════════════════════════════
@@ -1988,7 +2002,7 @@ async def create_query(
             query_id=str(query.id),
             project_id=req.project_id,
             question=req.question,
-            user_role=user.role.value,
+            user_role=user.perspective.value if user.perspective else "vc_analyst",
             attachment_ids=req.attachment_ids,
             language=project_language,
         )

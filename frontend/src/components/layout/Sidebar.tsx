@@ -38,6 +38,7 @@ export default function Sidebar() {
   const stats = useAnalysisStore((s) => s.stats);
   const reset = useAnalysisStore((s) => s.reset);
   const { user } = useAuthStore();
+  const loadDocuments = useAnalysisStore((s) => s.loadDocuments);
   const deleteDoc = useAnalysisStore((s) => s.deleteDoc);
   const createConversation = useAnalysisStore((s) => s.createConversation);
   const selectConversation = useAnalysisStore((s) => s.selectConversation);
@@ -81,13 +82,13 @@ export default function Sidebar() {
         <DepthMeter active={isLoading} value={75} />
       </div>
 
-      {/* Role badge */}
-      {user?.role && (
+      {/* Perspective badge */}
+      {user?.perspective && (
         <button
           onClick={() => navigate('/role')}
           className="glass pressable rounded-full px-3 py-1 text-[10px] font-medium text-doc-text-muted mt-3 mx-2 text-left truncate hidden lg:block"
         >
-          Role: {user.role.replace(/_/g, ' ')}
+          {user.perspective.replace(/_/g, ' ')}
         </button>
       )}
 

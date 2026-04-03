@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { UploadedFile, ChatMessage, AnalysisResult } from '@/types/analysis';
 import {
-  apiLogin, apiRegister, apiGoogleAuth, apiMe, apiUpdateRole,
+  apiLogin, apiRegister, apiGoogleAuth, apiMe, apiUpdateRole, apiUpdatePerspective,
   apiListProjects, apiCreateProject,
   apiUploadDocument, apiProcessDocument, apiListDocuments, apiDeleteDocument,
   apiSubmitQuery, apiListQueries,
@@ -14,12 +14,13 @@ import {
 /* ── Auth Store ─────────────────────────────────────── */
 
 interface AuthStore {
-  user: { id: string; email: string; name: string; role: string } | null;
+  user: { id: string; email: string; name: string; role: string; perspective: string | null } | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   googleLogin: (googleToken: string) => Promise<void>;
   updateRole: (role: string) => Promise<void>;
+  updatePerspective: (perspective: string) => Promise<void>;
   loadUser: () => Promise<void>;
   logout: () => void;
 }
@@ -36,7 +37,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     if (email === DEMO_EMAIL && password === DEMO_PASSWORD) {
       localStorage.setItem('aidd_token', DEMO_TOKEN);
       set({
-        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'admin' },
+        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'admin', perspective: 'vc_analyst' },
         isAuthenticated: true,
       });
       return;
@@ -60,6 +61,11 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     const u = get().user;
     if (u) set({ user: { ...u, role } });
   },
+  updatePerspective: async (perspective) => {
+    await apiUpdatePerspective(perspective);
+    const u = get().user;
+    if (u) set({ user: { ...u, perspective } });
+  },
   loadUser: async () => {
     const token = localStorage.getItem('aidd_token');
     if (!token) {
@@ -68,7 +74,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     }
     if (token === DEMO_TOKEN) {
       set({
-        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'admin' },
+        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'admin', perspective: 'vc_analyst' },
         isAuthenticated: true,
       });
       return;

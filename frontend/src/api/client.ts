@@ -49,7 +49,7 @@ async function request<T>(path: string, opts: RequestInit = {}, retries = 2): Pr
 
 export interface AuthResponse {
   token: string;
-  user: { id: string; email: string; name: string; role: string };
+  user: { id: string; email: string; name: string; role: string; perspective: string | null };
 }
 
 export async function apiRegister(name: string, email: string, password: string): Promise<AuthResponse> {
@@ -98,12 +98,16 @@ export async function apiGoogleAuth(googleToken: string): Promise<AuthResponse> 
   });
 }
 
-export async function apiMe(): Promise<{ id: string; email: string; name: string; role: string }> {
+export async function apiMe(): Promise<{ id: string; email: string; name: string; role: string; perspective: string | null }> {
   return request('/auth/me');
 }
 
 export async function apiUpdateRole(role: string): Promise<{ role: string }> {
   return request('/auth/role', { method: 'PUT', body: JSON.stringify(role), headers: { 'Content-Type': 'application/json' } });
+}
+
+export async function apiUpdatePerspective(perspective: string): Promise<{ perspective: string }> {
+  return request('/auth/perspective', { method: 'PUT', body: JSON.stringify(perspective), headers: { 'Content-Type': 'application/json' } });
 }
 
 // ── Projects ──────────────────────────────────────────

@@ -50,6 +50,17 @@ class UserRole(str, enum.Enum):
     SELL_SIDE = "sell_side"
 
 
+class Perspective(str, enum.Enum):
+    VC_ANALYST = "vc_analyst"
+    FORENSIC_ACCOUNTANT = "forensic_accountant"
+    INVESTMENT_BANKER = "investment_banker"
+    TECH_LEAD = "tech_lead"
+    CORP_LAWYER = "corp_lawyer"
+    OPS_EXPERT = "ops_expert"
+    STRATEGY_CONSULTANT = "strategy_consultant"
+    TAX_STRATEGIST = "tax_strategist"
+
+
 class Workstream(str, enum.Enum):
     LEGAL = "legal"
     TAX = "tax"
@@ -101,6 +112,7 @@ class User(Base):
     hashed_password = Column(String(255), nullable=False)
     full_name = Column(String(255), nullable=False)
     role = Column(SQLEnum(UserRole, values_callable=lambda e: [m.value for m in e]), nullable=False, default=UserRole.BUY_SIDE_COMMERCIAL)
+    perspective = Column(SQLEnum(Perspective, values_callable=lambda e: [m.value for m in e]), nullable=True)
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
     verification_token = Column(String(255), nullable=True)

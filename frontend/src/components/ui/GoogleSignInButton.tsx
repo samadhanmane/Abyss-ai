@@ -35,7 +35,8 @@ export default function GoogleSignInButton() {
           setError('');
           try {
             await googleLogin(response.credential);
-            navigate('/role');
+            const user = useAuthStore.getState().user;
+            navigate(user?.perspective ? '/projects' : '/role');
           } catch (e) {
             setError(e instanceof Error ? e.message : 'Google sign-in failed');
           } finally {

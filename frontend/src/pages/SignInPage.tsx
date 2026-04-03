@@ -32,7 +32,8 @@ export default function SignInPage() {
     setApiError('');
     try {
       await login(_data.email, _data.password);
-      navigate('/role');
+      const user = useAuthStore.getState().user;
+      navigate(user?.perspective ? '/projects' : '/role');
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Sign in failed');
     }

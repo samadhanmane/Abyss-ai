@@ -88,7 +88,7 @@ export default function SignUpPage() {
     setApiError('');
     try {
       await doRegister(_data.name, _data.email, _data.password);
-      navigate('/role');
+      navigate('/role'); // New users always pick perspective first
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Registration failed');
     }
