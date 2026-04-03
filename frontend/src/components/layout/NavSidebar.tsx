@@ -7,6 +7,8 @@ import AbyssLogo from '@/components/ui/AbyssLogo';
 const NAV_ITEMS = [
   { path: '/dashboard', label: 'Dashboard', feature: 'dashboard',
     icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg> },
+  { path: '/planning', label: 'Planning', feature: 'analysis',
+    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg> },
   { path: '/requests', label: 'Requests', feature: 'requests',
     icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M16 17l2 2 4-4"/></svg> },
   { path: '/dataroom', label: 'Data Room', feature: 'dataroom',

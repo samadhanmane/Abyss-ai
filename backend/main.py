@@ -2579,6 +2579,114 @@ Example: ["What is the total revenue for 2024?", "Are there any related-party tr
 
 
 # ══════════════════════════════════════════════════════
+# INTERACTIVE AUDIT PLANNING
+# ══════════════════════════════════════════════════════
+
+class PlanningMessage(BaseModel):
+    project_id: str
+    message: str
+    history: list[dict] = []  # [{role: "user"|"assistant", content: "..."}]
+
+@app.post("/api/planning/chat")
+async def planning_chat(req: PlanningMessage, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Interactive audit planning dialog. AI asks risk questions, generates request list."""
+    project = (await db.execute(select(Project).where(Project.id == req.project_id))).scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Project not found")
+
+    from backend.modules.agent.pipeline import llm_call
+
+    # Build context from project info
+    project_context = f"""Project: {project.name}
+Company: {project.company_name or 'N/A'}
+Industry: {project.industry or 'N/A'}
+Deal Type: {project.deal_type or 'N/A'}
+Legal Form: {project.legal_form or 'N/A'}
+Country: {project.country or 'N/A'}
+Employees: {project.employee_count or 'N/A'}
+Revenue: {project.revenue_size or 'N/A'}
+Deal Value: {project.deal_value or 'N/A'}"""
+
+    # Build conversation history
+    history_text = ""
+    for msg in req.history[-10:]:
+        role = "User" if msg.get("role") == "user" else "AI Advisor"
+        history_text += f"\n{role}: {msg.get('content', '')}"
+
+    system = """You are a senior M&A due diligence planning advisor. Your job is to conduct an interactive risk assessment dialog to create a tailored DD request list.
+
+BEHAVIOR:
+1. Ask targeted, specific risk questions based on the company's profile (industry, legal form, country, deal type)
+2. Ask ONE question at a time, wait for the answer
+3. After 4-6 questions, offer to generate the request list
+4. When generating, create a comprehensive list categorized by workstream (legal/tax/commercial)
+
+RESPONSE FORMAT:
+- If asking a question: respond with your question naturally
+- If generating a request list: respond with EXACTLY this JSON at the end:
+  |||REQUEST_LIST|||
+  [{"workstream": "legal|tax|commercial", "audit_field": "field name", "question": "what to request", "priority": "high|medium|low"}]
+  |||END|||
+- If the conversation is still in progress, just respond with your next question or comment
+
+Be professional, concise, and specific to M&A due diligence."""
+
+    prompt = f"""{project_context}
+
+CONVERSATION SO FAR:{history_text}
+
+User: {req.message}
+
+Respond as the AI planning advisor:"""
+
+    try:
+        response = await asyncio.to_thread(llm_call, system, prompt, max_tokens=2000)
+    except Exception as e:
+        raise HTTPException(500, f"Planning failed: {str(e)}")
+
+    # Check if response contains a request list
+    generated_items = []
+    clean_response = response
+    if "|||REQUEST_LIST|||" in response:
+        parts = response.split("|||REQUEST_LIST|||")
+        clean_response = parts[0].strip()
+        try:
+            list_text = parts[1].split("|||END|||")[0].strip()
+            start = list_text.find("[")
+            end = list_text.rfind("]")
+            if start != -1 and end != -1:
+                generated_items = json.loads(list_text[start:end + 1])
+        except Exception:
+            pass
+
+    # Auto-create request items if generated
+    created = 0
+    if generated_items:
+        for item in generated_items:
+            try:
+                ws = Workstream(item.get("workstream", "commercial"))
+            except ValueError:
+                ws = Workstream.COMMERCIAL
+            ri = RequestItem(
+                project_id=req.project_id,
+                workstream=ws,
+                audit_field=item.get("audit_field", "General")[:255],
+                question=item.get("question", "")[:2000],
+                priority=item.get("priority", "medium"),
+                requested_by=user.id,
+            )
+            db.add(ri)
+            created += 1
+        await db.flush()
+
+    return {
+        "response": clean_response,
+        "generated_items": len(generated_items),
+        "items_created": created,
+    }
+
+
+# ══════════════════════════════════════════════════════
 # PER-FIELD DD TESTING + CUSTOM ROUTINES
 # ══════════════════════════════════════════════════════
 

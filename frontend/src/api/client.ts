@@ -596,6 +596,12 @@ export async function apiRequestSummary(projectId: string): Promise<{ total: num
   return request(`/requests/project/${projectId}/summary`);
 }
 
+// ── Audit Planning ──────────────────────────────────
+
+export async function apiPlanningChat(projectId: string, message: string, history: Array<{ role: string; content: string }>): Promise<{ response: string; generated_items: number; items_created: number }> {
+  return request('/planning/chat', { method: 'POST', body: JSON.stringify({ project_id: projectId, message, history }) });
+}
+
 // ── DD Tests + Custom Routines ───────────────────────
 
 export interface DDTestResultItem {
