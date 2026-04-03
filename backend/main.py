@@ -28,7 +28,8 @@ from backend.core.storage import upload_file, download_to_temp, delete_file
 from backend.core.models import (
     User, UserRole, Project, ProjectMember, Document, DocStatus, Chunk,
     Conversation, Query, QueryStatus, PipelineStep, AuditLog,
-    RequestItem, RequestStatus, Workstream, Folder
+    RequestItem, RequestStatus, Workstream, Folder,
+    DDTestResult, TestRoutine
 )
 
 settings = get_settings()
@@ -2354,6 +2355,286 @@ Example: ["What is the total revenue for 2024?", "Are there any related-party tr
         "What are the main risk factors?",
         "What financial metrics stand out?",
     ]}
+
+
+# ══════════════════════════════════════════════════════
+# PER-FIELD DD TESTING + CUSTOM ROUTINES
+# ══════════════════════════════════════════════════════
+
+# Domain knowledge for per-field testing
+DD_FIELD_PROMPTS = {
+    "legal": {
+        "default": "You are a legal DD specialist. Test this audit field rigorously.",
+        "fields": {
+            "share purchase agreement": "Check for: change-of-control clauses, conditions precedent, warranties & indemnities, liability caps, earn-out provisions, MAC clauses, governing law.",
+            "employment contracts": "Check for: non-compete clauses, notice periods, key person provisions, change-of-control triggers, severance terms, restrictive covenants.",
+            "ip rights": "Check for: IP ownership clarity, license agreements, open-source risks, patent validity, trademark registrations, assignment clauses.",
+            "litigation": "Check for: pending/threatened claims, material litigation reserves, settlement history, contingent liabilities, regulatory investigations.",
+            "compliance": "Check for: regulatory licenses, data protection (GDPR), anti-bribery compliance, environmental permits, industry-specific regulations.",
+        },
+    },
+    "tax": {
+        "default": "You are a tax DD specialist. Test this audit field rigorously.",
+        "fields": {
+            "vat": "Check for: VAT registration status, input/output VAT reconciliation, reverse charge compliance, cross-border VAT, missing returns, assessment risks.",
+            "transfer pricing": "Check for: related-party transactions, arm's length pricing, TP documentation, advance pricing agreements, benchmarking studies, BEPS compliance.",
+            "corporate tax": "Check for: tax loss carry-forwards, deferred tax assets/liabilities, permanent differences, tax rate reconciliation, aggressive positions, audit history.",
+            "r&d credits": "Check for: R&D credit claims, qualifying activities, documentation quality, HMRC/IRS challenges, carry-forward status.",
+            "withholding tax": "Check for: dividend/interest/royalty withholding, treaty benefits claimed, PE risk, cross-border payment flows.",
+        },
+    },
+    "commercial": {
+        "default": "You are a commercial DD specialist. Test this audit field rigorously.",
+        "fields": {
+            "revenue": "Check for: revenue recognition policy (IFRS 15), customer concentration (top 10), recurring vs one-time, contract terms, MRR/ARR trends.",
+            "ebitda": "Check for: EBITDA adjustments, one-off items, related-party costs, owner benefits, normalization adjustments, quality of earnings.",
+            "working capital": "Check for: net working capital trends, DSO/DPO/DIO, seasonal patterns, unusual balances, intercompany receivables.",
+            "cash flow": "Check for: operating vs investing vs financing cash flow trends, capex requirements, free cash flow generation, cash conversion ratio.",
+            "customers": "Check for: customer churn rate, top customer dependency, contract renewal rates, pipeline quality, NPS/satisfaction data.",
+        },
+    },
+}
+
+
+@app.post("/api/dd-test/{project_id}")
+async def run_dd_test(
+    project_id: str,
+    request_item_id: Optional[str] = Body(None, embed=False),
+    test_name: str = Body(...),
+    workstream: str = Body(...),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Run a per-field DD test on a specific audit area."""
+    try:
+        ws = Workstream(workstream)
+    except ValueError:
+        raise HTTPException(400, "Invalid workstream")
+
+    # Get relevant chunks
+    chunk_query = select(Chunk.text, Document.original_name).join(
+        Document, Chunk.document_id == Document.id
+    ).where(Chunk.project_id == project_id)
+
+    # Filter by workstream if possible
+    chunk_query = chunk_query.order_by(func.random()).limit(12)
+    chunks = (await db.execute(chunk_query)).all()
+
+    if not chunks:
+        raise HTTPException(400, "No indexed documents found")
+
+    context = "\n\n---\n\n".join(f"[{r.original_name}]\n{r.text[:500]}" for r in chunks)
+
+    # Build field-specific prompt
+    ws_knowledge = DD_FIELD_PROMPTS.get(ws.value, DD_FIELD_PROMPTS["commercial"])
+    field_key = test_name.lower().strip()
+    field_prompt = next(
+        (v for k, v in ws_knowledge["fields"].items() if k in field_key or field_key in k),
+        ws_knowledge["default"]
+    )
+
+    from backend.modules.agent.pipeline import llm_call
+
+    prompt = f"""{field_prompt}
+
+Test the following audit field: "{test_name}" (Workstream: {ws.value})
+
+DOCUMENT EXCERPTS:
+{context}
+
+Perform a thorough DD test. Return ONLY valid JSON:
+{{
+    "status": "pass|fail|warning",
+    "score": 0-100,
+    "summary": "2-3 sentence assessment",
+    "findings": [
+        {{"title": "finding title", "severity": "critical|high|medium|low", "description": "detail"}}
+    ],
+    "recommendations": ["action item 1", "action item 2"],
+    "sources": [{{"filename": "name", "relevance": "what was found"}}]
+}}
+
+Be specific. If data is insufficient for this field, set status to "warning" and explain what's missing."""
+
+    try:
+        response = await asyncio.to_thread(llm_call, None, prompt, max_tokens=2000)
+        text = response.strip()
+        if "```" in text:
+            for part in text.split("```"):
+                p = part.strip()
+                if p.startswith("json"): p = p[4:].strip()
+                if p.startswith("{"): text = p; break
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1:
+            text = text[start:end + 1]
+        data = json.loads(text)
+    except Exception as e:
+        raise HTTPException(500, f"DD test failed: {str(e)}")
+
+    # Save result
+    result = DDTestResult(
+        project_id=project_id,
+        request_item_id=request_item_id,
+        test_name=test_name,
+        workstream=ws,
+        status=data.get("status", "warning"),
+        score=data.get("score", 0),
+        findings=data.get("findings", []),
+        recommendations=data.get("recommendations", []),
+        sources_used=data.get("sources", []),
+        run_by=user.id,
+    )
+    db.add(result)
+    await db.flush()
+    await db.refresh(result)
+
+    return {
+        "id": str(result.id),
+        "test_name": test_name,
+        "workstream": ws.value,
+        "status": data.get("status"),
+        "score": data.get("score"),
+        "summary": data.get("summary"),
+        "findings": data.get("findings", []),
+        "recommendations": data.get("recommendations", []),
+        "sources": data.get("sources", []),
+    }
+
+
+@app.get("/api/dd-tests/{project_id}")
+async def list_dd_tests(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """List all DD test results for a project."""
+    result = await db.execute(
+        select(DDTestResult).where(DDTestResult.project_id == project_id).order_by(DDTestResult.created_at.desc())
+    )
+    tests = result.scalars().all()
+    return [
+        {
+            "id": str(t.id), "test_name": t.test_name, "workstream": t.workstream.value,
+            "status": t.status, "score": t.score, "findings": t.findings or [],
+            "recommendations": t.recommendations or [], "sources_used": t.sources_used or [],
+            "request_item_id": str(t.request_item_id) if t.request_item_id else None,
+            "created_at": t.created_at.isoformat(),
+        }
+        for t in tests
+    ]
+
+
+# ── Custom Test Routines ──
+
+class TestRoutineCreate(BaseModel):
+    project_id: str
+    name: str
+    description: Optional[str] = None
+    workstream: str
+    prompt: str
+
+@app.post("/api/test-routines")
+async def create_test_routine(req: TestRoutineCreate, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    try:
+        ws = Workstream(req.workstream)
+    except ValueError:
+        raise HTTPException(400, "Invalid workstream")
+    routine = TestRoutine(
+        project_id=req.project_id, name=req.name, description=req.description,
+        workstream=ws, prompt=req.prompt, created_by=user.id,
+    )
+    db.add(routine)
+    await db.flush()
+    await db.refresh(routine)
+    return {"id": str(routine.id), "name": routine.name, "workstream": ws.value}
+
+@app.get("/api/test-routines/{project_id}")
+async def list_test_routines(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(TestRoutine).where(TestRoutine.project_id == project_id).order_by(TestRoutine.created_at.desc())
+    )
+    return [
+        {"id": str(r.id), "name": r.name, "description": r.description,
+         "workstream": r.workstream.value, "prompt": r.prompt, "created_at": r.created_at.isoformat()}
+        for r in result.scalars().all()
+    ]
+
+@app.delete("/api/test-routines/{routine_id}")
+async def delete_test_routine(routine_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(TestRoutine).where(TestRoutine.id == routine_id))
+    routine = result.scalar_one_or_none()
+    if not routine:
+        raise HTTPException(404, "Routine not found")
+    await db.delete(routine)
+    await db.flush()
+    return {"deleted": True}
+
+@app.post("/api/test-routines/{routine_id}/run")
+async def run_test_routine(routine_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Run a custom test routine."""
+    result = await db.execute(select(TestRoutine).where(TestRoutine.id == routine_id))
+    routine = result.scalar_one_or_none()
+    if not routine:
+        raise HTTPException(404, "Routine not found")
+
+    # Get chunks
+    chunks = (await db.execute(
+        select(Chunk.text, Document.original_name)
+        .join(Document, Chunk.document_id == Document.id)
+        .where(Chunk.project_id == routine.project_id)
+        .order_by(func.random()).limit(10)
+    )).all()
+
+    if not chunks:
+        raise HTTPException(400, "No indexed documents")
+
+    context = "\n\n---\n\n".join(f"[{r.original_name}]\n{r.text[:500]}" for r in chunks)
+
+    from backend.modules.agent.pipeline import llm_call
+
+    prompt = f"""{routine.prompt}
+
+DOCUMENT EXCERPTS:
+{context}
+
+Return ONLY valid JSON:
+{{
+    "status": "pass|fail|warning",
+    "score": 0-100,
+    "summary": "2-3 sentence result",
+    "findings": [{{"title": "finding", "severity": "critical|high|medium|low", "description": "detail"}}],
+    "recommendations": ["action 1"]
+}}"""
+
+    try:
+        response = await asyncio.to_thread(llm_call, None, prompt, max_tokens=1500)
+        text = response.strip()
+        if "```" in text:
+            for part in text.split("```"):
+                p = part.strip()
+                if p.startswith("json"): p = p[4:].strip()
+                if p.startswith("{"): text = p; break
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1:
+            text = text[start:end + 1]
+        data = json.loads(text)
+    except Exception as e:
+        raise HTTPException(500, f"Test failed: {str(e)}")
+
+    # Save result
+    tr = DDTestResult(
+        project_id=routine.project_id, test_name=f"Custom: {routine.name}",
+        workstream=routine.workstream, status=data.get("status", "warning"),
+        score=data.get("score", 0), findings=data.get("findings", []),
+        recommendations=data.get("recommendations", []), run_by=user.id,
+    )
+    db.add(tr)
+    await db.flush()
+
+    return {
+        "test_name": routine.name, "workstream": routine.workstream.value,
+        "status": data.get("status"), "score": data.get("score"),
+        "summary": data.get("summary"), "findings": data.get("findings", []),
+        "recommendations": data.get("recommendations", []),
+    }
 
 
 # ══════════════════════════════════════════════════════

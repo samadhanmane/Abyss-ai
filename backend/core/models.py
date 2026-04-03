@@ -150,6 +150,38 @@ class Folder(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
+# ── DD Test Results ──────────────────────────────────
+
+class DDTestResult(Base):
+    __tablename__ = "dd_test_results"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    request_item_id = Column(GUID(), ForeignKey("request_items.id"), nullable=True)
+    test_name = Column(String(255), nullable=False)
+    workstream = Column(SQLEnum(Workstream, values_callable=lambda e: [m.value for m in e]), nullable=False)
+    status = Column(String(20), default="pending")  # pass, fail, warning, pending
+    score = Column(Integer, default=0)  # 0-100
+    findings = Column(JSON)  # [{title, severity, description}]
+    recommendations = Column(JSON)  # [string]
+    sources_used = Column(JSON)  # [{filename, page}]
+    run_by = Column(GUID(), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+# ── Custom Test Routines ─────────────────────────────
+
+class TestRoutine(Base):
+    __tablename__ = "test_routines"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    workstream = Column(SQLEnum(Workstream, values_callable=lambda e: [m.value for m in e]), nullable=False)
+    prompt = Column(Text, nullable=False)  # Custom test prompt
+    created_by = Column(GUID(), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 # ── Request List (DD Request Items) ───────────────────
 
 class RequestItem(Base):

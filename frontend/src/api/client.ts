@@ -547,6 +547,46 @@ export async function apiRequestSummary(projectId: string): Promise<{ total: num
   return request(`/requests/project/${projectId}/summary`);
 }
 
+// ── DD Tests + Custom Routines ───────────────────────
+
+export interface DDTestResultItem {
+  id: string; test_name: string; workstream: string; status: string; score: number;
+  findings: Array<{ title: string; severity: string; description: string }>;
+  recommendations: string[]; sources_used: Array<{ filename: string; relevance: string }>;
+  summary?: string; request_item_id: string | null; created_at: string;
+}
+
+export async function apiRunDDTest(projectId: string, testName: string, workstream: string, requestItemId?: string): Promise<DDTestResultItem> {
+  return request(`/dd-test/${projectId}`, {
+    method: 'POST',
+    body: JSON.stringify({ test_name: testName, workstream, request_item_id: requestItemId || null }),
+  });
+}
+
+export async function apiListDDTests(projectId: string): Promise<DDTestResultItem[]> {
+  return request(`/dd-tests/${projectId}`);
+}
+
+export interface TestRoutineItem {
+  id: string; name: string; description: string | null; workstream: string; prompt: string; created_at: string;
+}
+
+export async function apiCreateTestRoutine(data: { project_id: string; name: string; description?: string; workstream: string; prompt: string }): Promise<TestRoutineItem> {
+  return request('/test-routines', { method: 'POST', body: JSON.stringify(data) });
+}
+
+export async function apiListTestRoutines(projectId: string): Promise<TestRoutineItem[]> {
+  return request(`/test-routines/${projectId}`);
+}
+
+export async function apiDeleteTestRoutine(id: string): Promise<{ deleted: boolean }> {
+  return request(`/test-routines/${id}`, { method: 'DELETE' });
+}
+
+export async function apiRunTestRoutine(id: string): Promise<DDTestResultItem> {
+  return request(`/test-routines/${id}/run`, { method: 'POST' });
+}
+
 // ── Audit ────────────────────────────────────────────
 
 export interface AuditItem {
