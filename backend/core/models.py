@@ -117,7 +117,13 @@ class Project(Base):
     name = Column(String(255), nullable=False)
     company_name = Column(String(255))
     industry = Column(String(255))
-    deal_type = Column(String(100))
+    deal_type = Column(String(100))       # share_deal, asset_deal, merger, carve_out
+    legal_form = Column(String(100))      # gmbh, ag, kg, llc, ltd, etc.
+    registered_office = Column(String(255))
+    country = Column(String(100))
+    employee_count = Column(String(50))   # e.g. "50-100", "500+"
+    revenue_size = Column(String(100))    # e.g. "€10M-50M"
+    deal_value = Column(String(100))      # estimated deal value
     description = Column(Text)
     invite_code = Column(String(20), unique=True, nullable=True)  # legacy, keep for compat
     buy_invite_code = Column(String(20), unique=True, nullable=True)

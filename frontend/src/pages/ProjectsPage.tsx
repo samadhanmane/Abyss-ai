@@ -14,6 +14,12 @@ export default function ProjectsPage() {
   const [name, setName] = useState('');
   const [company, setCompany] = useState('');
   const [industry, setIndustry] = useState('');
+  const [dealType, setDealType] = useState('');
+  const [legalForm, setLegalForm] = useState('');
+  const [country, setCountry] = useState('');
+  const [employeeCount, setEmployeeCount] = useState('');
+  const [revenueSize, setRevenueSize] = useState('');
+  const [dealValue, setDealValue] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -47,11 +53,19 @@ export default function ProjectsPage() {
 
   const handleCreate = async () => {
     if (!name.trim()) return;
-    const p = await createProject(name, company, industry);
+    const extra: Record<string, string> = {};
+    if (dealType) extra.deal_type = dealType;
+    if (legalForm) extra.legal_form = legalForm;
+    if (country) extra.country = country;
+    if (employeeCount) extra.employee_count = employeeCount;
+    if (revenueSize) extra.revenue_size = revenueSize;
+    if (dealValue) extra.deal_value = dealValue;
+    const p = await createProject(name, company, industry, extra);
     selectProject(p);
     setShowNew(false);
-    setName(''); setCompany(''); setIndustry('');
-    navigate('/');
+    setName(''); setCompany(''); setIndustry(''); setDealType(''); setLegalForm('');
+    setCountry(''); setEmployeeCount(''); setRevenueSize(''); setDealValue('');
+    navigate('/dashboard');
   };
 
   const handleOpen = (p: typeof projects[0]) => {
@@ -181,34 +195,68 @@ export default function ProjectsPage() {
               animate={{ opacity: 1, height: 'auto' }}
               className="glass-deep rounded-[20px] p-6 mb-6 overflow-hidden"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                {[
-                  { val: name, set: setName, ph: 'Project name *' },
-                  { val: company, set: setCompany, ph: 'Company name' },
-                  { val: industry, set: setIndustry, ph: 'Industry' },
-                ].map(({ val, set, ph }) => (
-                  <input
-                    key={ph}
-                    value={val}
-                    onChange={e => set(e.target.value)}
-                    placeholder={ph}
-                    className="rounded-xl px-4 py-2.5 text-sm outline-none transition-all placeholder:text-doc-text-muted"
-                    style={{
-                      background: 'rgba(0,78,106,0.20)',
-                      border: '1px solid var(--glass-border)',
-                      color: 'var(--text-primary)',
-                    }}
-                    onFocus={e => {
-                      e.currentTarget.style.border = '1px solid rgba(0,180,216,0.60)';
-                      e.currentTarget.style.boxShadow = '0 0 0 3px rgba(0,180,216,0.12)';
-                    }}
-                    onBlur={e => {
-                      e.currentTarget.style.border = '1px solid var(--glass-border)';
-                      e.currentTarget.style.boxShadow = 'none';
-                    }}
-                  />
-                ))}
-              </div>
+              {(() => {
+                const inputStyle = { background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' };
+                const selectStyle = { ...inputStyle, appearance: 'none' as const };
+                const cls = "rounded-xl px-4 py-2.5 text-sm outline-none transition-all placeholder:text-doc-text-muted";
+                const focus = (e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => { e.currentTarget.style.border = '1px solid rgba(0,180,216,0.60)'; };
+                const blur = (e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => { e.currentTarget.style.border = '1px solid var(--glass-border)'; };
+                return (
+                  <>
+                    <p className="text-[10px] uppercase tracking-wide mb-2" style={{ color: 'var(--text-abyss)' }}>Basic Info</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+                      <input value={name} onChange={e => setName(e.target.value)} placeholder="Project name *" className={cls} style={inputStyle} onFocus={focus} onBlur={blur} />
+                      <input value={company} onChange={e => setCompany(e.target.value)} placeholder="Target company" className={cls} style={inputStyle} onFocus={focus} onBlur={blur} />
+                      <input value={industry} onChange={e => setIndustry(e.target.value)} placeholder="Industry" className={cls} style={inputStyle} onFocus={focus} onBlur={blur} />
+                    </div>
+                    <p className="text-[10px] uppercase tracking-wide mb-2 mt-3" style={{ color: 'var(--text-abyss)' }}>Deal Details</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+                      <select value={dealType} onChange={e => setDealType(e.target.value)} className={cls} style={selectStyle} onFocus={focus} onBlur={blur}>
+                        <option value="">Deal type</option>
+                        <option value="share_deal">Share Deal</option>
+                        <option value="asset_deal">Asset Deal</option>
+                        <option value="merger">Merger</option>
+                        <option value="carve_out">Carve-Out</option>
+                        <option value="joint_venture">Joint Venture</option>
+                      </select>
+                      <select value={legalForm} onChange={e => setLegalForm(e.target.value)} className={cls} style={selectStyle} onFocus={focus} onBlur={blur}>
+                        <option value="">Legal form</option>
+                        <option value="gmbh">GmbH</option>
+                        <option value="ag">AG</option>
+                        <option value="kg">KG</option>
+                        <option value="gmbh_co_kg">GmbH & Co. KG</option>
+                        <option value="llc">LLC</option>
+                        <option value="ltd">Ltd</option>
+                        <option value="inc">Inc.</option>
+                        <option value="other">Other</option>
+                      </select>
+                      <input value={country} onChange={e => setCountry(e.target.value)} placeholder="Country" className={cls} style={inputStyle} onFocus={focus} onBlur={blur} />
+                      <input value={dealValue} onChange={e => setDealValue(e.target.value)} placeholder="Deal value (e.g. €5M)" className={cls} style={inputStyle} onFocus={focus} onBlur={blur} />
+                    </div>
+                    <p className="text-[10px] uppercase tracking-wide mb-2 mt-3" style={{ color: 'var(--text-abyss)' }}>Company Size</p>
+                    <div className="grid grid-cols-2 gap-2 mb-4">
+                      <select value={employeeCount} onChange={e => setEmployeeCount(e.target.value)} className={cls} style={selectStyle} onFocus={focus} onBlur={blur}>
+                        <option value="">Employees</option>
+                        <option value="1-10">1-10</option>
+                        <option value="11-50">11-50</option>
+                        <option value="51-200">51-200</option>
+                        <option value="201-500">201-500</option>
+                        <option value="501-1000">501-1,000</option>
+                        <option value="1000+">1,000+</option>
+                      </select>
+                      <select value={revenueSize} onChange={e => setRevenueSize(e.target.value)} className={cls} style={selectStyle} onFocus={focus} onBlur={blur}>
+                        <option value="">Revenue size</option>
+                        <option value="<1M">{"< €1M"}</option>
+                        <option value="1M-10M">€1M - €10M</option>
+                        <option value="10M-50M">€10M - €50M</option>
+                        <option value="50M-100M">€50M - €100M</option>
+                        <option value="100M-500M">€100M - €500M</option>
+                        <option value="500M+">€500M+</option>
+                      </select>
+                    </div>
+                  </>
+                );
+              })()}
               <button onClick={handleCreate} className="pressable rounded-full px-6 py-2 text-sm font-medium"
                 style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
                 Create

@@ -109,6 +109,12 @@ class ProjectCreate(BaseModel):
     company_name: Optional[str] = None
     industry: Optional[str] = None
     deal_type: Optional[str] = None
+    legal_form: Optional[str] = None
+    registered_office: Optional[str] = None
+    country: Optional[str] = None
+    employee_count: Optional[str] = None
+    revenue_size: Optional[str] = None
+    deal_value: Optional[str] = None
     description: Optional[str] = None
 
 class QueryCreate(BaseModel):
@@ -368,6 +374,9 @@ async def get_project(project_id: str, user: User = Depends(get_current_user), d
     return {
         "id": str(p.id), "name": p.name, "company_name": p.company_name,
         "industry": p.industry, "deal_type": p.deal_type,
+        "legal_form": p.legal_form, "registered_office": p.registered_office,
+        "country": p.country, "employee_count": p.employee_count,
+        "revenue_size": p.revenue_size, "deal_value": p.deal_value,
         "description": p.description,
         "document_count": doc_count.scalar() or 0,
         "query_count": query_count.scalar() or 0,
@@ -382,6 +391,12 @@ async def rename_project(
     company_name: str = Body(None, embed=True),
     industry: str = Body(None, embed=True),
     deal_type: str = Body(None, embed=True),
+    legal_form: str = Body(None, embed=True),
+    registered_office: str = Body(None, embed=True),
+    country: str = Body(None, embed=True),
+    employee_count: str = Body(None, embed=True),
+    revenue_size: str = Body(None, embed=True),
+    deal_value: str = Body(None, embed=True),
     description: str = Body(None, embed=True),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -390,16 +405,12 @@ async def rename_project(
     p = result.scalar_one_or_none()
     if not p:
         raise HTTPException(404, "Project not found")
-    if name is not None:
-        p.name = name
-    if company_name is not None:
-        p.company_name = company_name
-    if industry is not None:
-        p.industry = industry
-    if deal_type is not None:
-        p.deal_type = deal_type
-    if description is not None:
-        p.description = description
+    for field, val in [("name", name), ("company_name", company_name), ("industry", industry),
+                       ("deal_type", deal_type), ("legal_form", legal_form), ("registered_office", registered_office),
+                       ("country", country), ("employee_count", employee_count), ("revenue_size", revenue_size),
+                       ("deal_value", deal_value), ("description", description)]:
+        if val is not None:
+            setattr(p, field, val)
     await db.flush()
     return {"id": str(p.id), "name": p.name, "company_name": p.company_name}
 

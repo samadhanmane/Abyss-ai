@@ -105,6 +105,12 @@ export async function apiCreateProject(data: {
   company_name?: string;
   industry?: string;
   deal_type?: string;
+  legal_form?: string;
+  registered_office?: string;
+  country?: string;
+  employee_count?: string;
+  revenue_size?: string;
+  deal_value?: string;
   description?: string;
 }): Promise<Project> {
   return request('/projects', { method: 'POST', body: JSON.stringify(data) });

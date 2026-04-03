@@ -179,8 +179,8 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
   }),
 
   loadProjects: async () => { set({ projects: await apiListProjects() }); },
-  createProject: async (name, company, industry) => {
-    const p = await apiCreateProject({ name, company_name: company, industry });
+  createProject: async (name, company, industry, extra?: Record<string, string>) => {
+    const p = await apiCreateProject({ name, company_name: company, industry, ...extra });
     set((s) => ({ projects: [p, ...s.projects], currentProject: p }));
     return p;
   },
