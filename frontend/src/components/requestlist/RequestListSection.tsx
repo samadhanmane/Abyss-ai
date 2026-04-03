@@ -265,8 +265,8 @@ export default function RequestListSection() {
         </p>
       )}
 
-      {/* Loading state */}
-      {pageLoading && <ContentSkeleton rows={4} />}
+      {/* Loading state — only show when no items loaded yet */}
+      {pageLoading && items.length === 0 && <ContentSkeleton rows={4} />}
 
       {/* Request items table */}
       <div className="max-w-[800px] mx-auto space-y-1.5">
