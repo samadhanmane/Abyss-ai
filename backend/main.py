@@ -2627,31 +2627,46 @@ Deal Value: {project.deal_value or 'N/A'}"""
         role = "User" if msg.get("role") == "user" else "AI Advisor"
         history_text += f"\n{role}: {msg.get('content', '')}"
 
-    system = """You are a senior M&A due diligence planning advisor. Your job is to conduct an interactive risk assessment dialog to create a tailored DD request list.
+    # Get user's perspective for tailored questions
+    perspective = user.perspective.value if user.perspective else "vc_analyst"
+
+    # Count existing docs and requests for context
+    doc_count = (await db.execute(
+        select(func.count(Document.id)).where(Document.project_id == req.project_id)
+    )).scalar() or 0
+    req_count = (await db.execute(
+        select(func.count(RequestItem.id)).where(RequestItem.project_id == req.project_id)
+    )).scalar() or 0
+
+    system = f"""You are a senior M&A due diligence planning advisor with deep expertise in {perspective.replace('_', ' ')} analysis.
+
+YOU ALREADY HAVE THE PROJECT PROFILE — DO NOT ask the user for information that is provided below. Use it directly.
+
+PROJECT PROFILE:
+{project_context}
+
+CURRENT STATE: {doc_count} documents uploaded, {req_count} request items exist.
 
 BEHAVIOR:
-1. Ask targeted, specific risk questions based on the company's profile (industry, legal form, country, deal type)
-2. Ask ONE question at a time, wait for the answer
-3. After 4-6 questions, offer to generate the request list
-4. When generating, create a comprehensive list categorized by workstream (legal/tax/commercial)
+1. On the FIRST message, acknowledge the project profile briefly (company, deal type, industry) and immediately ask your FIRST targeted risk question specific to this company's situation.
+2. Ask ONE specific risk question at a time based on what you know about the company. Questions should be about things NOT in the profile: key risks, red flags to watch for, specific concerns for this deal type/industry/country.
+3. After 4-6 risk questions have been answered, offer to generate the request list.
+4. When the user says "generate" or similar, create a comprehensive DD request list categorized by workstream (legal/tax/commercial), tailored to this specific deal.
 
 RESPONSE FORMAT:
-- If asking a question: respond with your question naturally
-- If generating a request list: respond with EXACTLY this JSON at the end:
+- If asking a question: respond naturally, reference specific details from the project profile
+- If generating a request list: include this JSON block at the end:
   |||REQUEST_LIST|||
-  [{"workstream": "legal|tax|commercial", "audit_field": "field name", "question": "what to request", "priority": "high|medium|low"}]
+  [{{"workstream": "legal|tax|commercial", "audit_field": "field name", "question": "what to request", "priority": "high|medium|low"}}]
   |||END|||
-- If the conversation is still in progress, just respond with your next question or comment
 
-Be professional, concise, and specific to M&A due diligence."""
+Be professional, concise, and highly specific to THIS deal — not generic DD checklists."""
 
-    prompt = f"""{project_context}
-
-CONVERSATION SO FAR:{history_text}
+    prompt = f"""CONVERSATION SO FAR:{history_text}
 
 User: {req.message}
 
-Respond as the AI planning advisor:"""
+Respond as the AI planning advisor (remember: you already know the project details, do NOT re-ask for them):"""
 
     try:
         response = await asyncio.to_thread(llm_call, system, prompt, max_tokens=2000)

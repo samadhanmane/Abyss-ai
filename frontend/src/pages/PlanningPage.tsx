@@ -35,7 +35,7 @@ export default function PlanningPage() {
 
   const startPlanning = () => {
     setStarted(true);
-    send('Start the audit planning. Analyze my project profile and ask me risk questions to build a tailored DD request list.');
+    send('Begin. You have my project profile — start with your first risk question.');
   };
 
   return (
