@@ -454,6 +454,20 @@ export async function apiDocumentReport(projectId: string): Promise<DocumentRepo
   return request(`/stats/project/${projectId}/report`);
 }
 
+// ── Document Search + Versions ──────────────────────
+
+export interface SearchResult {
+  document_id: string; filename: string; workstream: string; page: number | null; snippet: string;
+}
+
+export async function apiSearchDocuments(projectId: string, query: string): Promise<{ query: string; results: SearchResult[] }> {
+  return request(`/documents/project/${projectId}/search?q=${encodeURIComponent(query)}`);
+}
+
+export async function apiGetDocVersions(docId: string): Promise<Array<{ id: string; version: number; status: string; file_size: number; created_at: string }>> {
+  return request(`/documents/${docId}/versions`);
+}
+
 // ── Folders (Data Room) ──────────────────────────────
 
 export interface FolderInfo {

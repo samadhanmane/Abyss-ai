@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useDocViewer } from '@/hooks/useDocViewer';
-import { apiListFolders, apiCreateFolder, apiRenameFolder, apiDeleteFolder, apiMoveDocument, type FolderInfo, type DocInfo } from '@/api/client';
+import { apiListFolders, apiCreateFolder, apiRenameFolder, apiDeleteFolder, apiMoveDocument, apiSearchDocuments, type FolderInfo, type DocInfo, type SearchResult } from '@/api/client';
 import DocumentViewer from '@/components/doc/DocumentViewer';
 
 const STATUS_DOT: Record<string, string> = { uploaded: '#e6b800', processing: '#e6b800', indexed: '#4ade80', failed: '#ff6b6b' };
@@ -22,6 +22,9 @@ export default function DataRoomPage() {
   const [editingFolder, setEditingFolder] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const loadFolders = async () => {
@@ -89,6 +92,15 @@ export default function DataRoomPage() {
     await loadFolders(); await loadDocuments();
   };
 
+  const handleSearch = async () => {
+    if (!project || searchQuery.length < 2) { setSearchResults([]); return; }
+    setSearching(true);
+    try {
+      const r = await apiSearchDocuments(project.id, searchQuery);
+      setSearchResults(r.results);
+    } finally { setSearching(false); }
+  };
+
   const handleMoveDoc = async (docId: string, folderId: string | null) => {
     await apiMoveDocument(docId, folderId);
     await loadDocuments();
@@ -131,6 +143,37 @@ export default function DataRoomPage() {
           </span>
         ))}
       </div>
+
+      {/* Search bar */}
+      <div className="glass rounded-xl px-3 py-2 mb-4 flex items-center gap-2" style={{ border: '1px solid var(--glass-border)' }}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-abyss)" strokeWidth="1.5"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input value={searchQuery} onChange={e => { setSearchQuery(e.target.value); if (e.target.value.length < 2) setSearchResults([]); }}
+          onKeyDown={e => e.key === 'Enter' && handleSearch()}
+          placeholder="Search across all documents..."
+          className="flex-1 bg-transparent outline-none text-[12px]" style={{ color: 'var(--text-bright)' }} />
+        {searchQuery && (
+          <button onClick={() => { setSearchQuery(''); setSearchResults([]); }} className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Clear</button>
+        )}
+      </div>
+
+      {/* Search results */}
+      {searchResults.length > 0 && (
+        <div className="mb-4 space-y-1">
+          <p className="text-[10px] uppercase tracking-wide mb-2" style={{ color: 'var(--text-abyss)' }}>{searchResults.length} results for "{searchQuery}"</p>
+          {searchResults.map((r, i) => (
+            <div key={i} className="glass rounded-xl px-4 py-2.5 cursor-pointer hover:border-[rgba(0,180,216,0.30)]"
+              style={{ border: '1px solid var(--glass-border)' }}
+              onClick={() => openViewer(r.document_id, r.filename, r.page || undefined, searchQuery)}>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-medium" style={{ color: 'var(--text-bright)' }}>{r.filename}</span>
+                {r.page && <span className="text-[9px]" style={{ color: 'var(--text-abyss)' }}>p.{r.page}</span>}
+                <span className="text-[8px] uppercase rounded px-1.5 py-[1px]" style={{ background: 'rgba(0,180,216,0.06)', color: 'var(--text-abyss)' }}>{r.workstream}</span>
+              </div>
+              <p className="text-[10px] mt-1 line-clamp-2" style={{ color: 'var(--text-mid)' }}>{r.snippet}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* New folder input */}
       {showNewFolder && (
@@ -228,6 +271,12 @@ export default function DataRoomPage() {
             </span>
             {d.status === 'failed' && <span className="text-[9px] shrink-0" style={{ color: '#ff6b6b' }}>Failed</span>}
             {d.status === 'processing' && <span className="text-[9px] shrink-0 animate-pulse" style={{ color: '#e6b800' }}>Processing</span>}
+            {/* Version badge */}
+            {(d as any).version > 1 && <span className="text-[8px] font-mono rounded px-1 py-[1px] shrink-0" style={{ background: 'rgba(0,180,216,0.08)', color: 'var(--glow)' }}>v{(d as any).version}</span>}
+            {/* Tags */}
+            {(d as any).tags?.length > 0 && (d as any).tags.slice(0, 2).map((tag: string, i: number) => (
+              <span key={i} className="text-[8px] rounded px-1.5 py-[1px] shrink-0 hidden md:inline" style={{ background: 'rgba(0,180,216,0.06)', color: 'var(--text-abyss)', border: '1px solid rgba(0,180,216,0.10)' }}>{tag}</span>
+            ))}
             {d.chunk_count != null && d.chunk_count > 0 && <span className="text-[9px] shrink-0" style={{ color: 'var(--text-abyss)' }}>{d.chunk_count} chunks</span>}
 
             {/* Move to folder dropdown */}

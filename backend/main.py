@@ -1229,6 +1229,19 @@ async def upload_document(
     except ValueError:
         ws = Workstream.GENERAL
 
+    # Check for existing doc with same name (versioning)
+    version = 1
+    parent_doc_id = None
+    existing = (await db.execute(
+        select(Document).where(
+            Document.project_id == project_id,
+            Document.original_name == file.filename,
+        ).order_by(Document.version.desc()).limit(1)
+    )).scalar_one_or_none()
+    if existing:
+        version = (existing.version or 1) + 1
+        parent_doc_id = existing.id
+
     doc = Document(
         project_id=project_id,
         filename=filename,
@@ -1237,8 +1250,10 @@ async def upload_document(
         file_size=len(content),
         mime_type=file.content_type,
         workstream=ws,
-        folder_id=folder_id,
+        folder_id=folder_id or (existing.folder_id if existing else None),
         request_item_id=request_item_id,
+        version=version,
+        parent_doc_id=parent_doc_id,
         uploaded_by=user.id,
         status=DocStatus.PROCESSING,
     )
@@ -1449,6 +1464,27 @@ async def _process_document_bg(doc_id: str, file_path: str, original_name: str, 
 
             doc.chunk_count = indexed
             doc.status = DocStatus.INDEXED
+
+            # 5. AI Auto-tagging — generate tags from content
+            try:
+                from backend.modules.agent.pipeline import llm_call
+                preview = extraction["full_text"][:1500]
+                tag_response = await asyncio.to_thread(llm_call, None,
+                    f'Analyze this document and return 3-6 short classification tags as a JSON array.\n'
+                    f'Tags should describe: document type (contract, financial statement, tax return, etc.), '
+                    f'key topics, and workstream (legal/tax/commercial).\n\n'
+                    f'Document: {original_name}\nContent preview:\n{preview}\n\n'
+                    f'Return ONLY a JSON array of strings, e.g.: ["contract", "employment", "legal", "non-compete"]',
+                    max_tokens=200)
+                tag_text = tag_response.strip()
+                if "[" in tag_text:
+                    tag_text = tag_text[tag_text.find("["):tag_text.rfind("]") + 1]
+                    doc.tags = json.loads(tag_text)
+                    logger.info(f"Document {doc_id} tagged: {doc.tags}")
+            except Exception as tag_err:
+                logger.warning(f"Auto-tagging failed for {doc_id}: {tag_err}")
+                doc.tags = []
+
             await db.commit()
             logger.info(f"Document {doc_id} processed: {extraction['page_count']} pages, {indexed} chunks indexed")
 
@@ -1559,6 +1595,9 @@ async def list_documents(project_id: str, user: User = Depends(get_current_user)
             "id": str(d.id), "filename": d.original_name, "status": d.status.value,
             "workstream": d.workstream.value if d.workstream else "general",
             "folder_id": str(d.folder_id) if d.folder_id else None,
+            "version": d.version or 1,
+            "parent_doc_id": str(d.parent_doc_id) if d.parent_doc_id else None,
+            "tags": d.tags or [],
             "request_item_id": str(d.request_item_id) if d.request_item_id else None,
             "page_count": d.page_count, "chunk_count": d.chunk_count,
             "file_size": d.file_size, "preview": (d.ocr_text_preview or "")[:200],
@@ -1566,6 +1605,86 @@ async def list_documents(project_id: str, user: User = Depends(get_current_user)
             "created_at": d.created_at.isoformat(),
         }
         for d in docs
+    ]
+
+
+@app.get("/api/documents/project/{project_id}/search")
+async def search_documents(
+    project_id: str,
+    q: str = "",
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Full-text search across all document chunks in a project."""
+    if not q or len(q) < 2:
+        return {"results": [], "query": q}
+
+    from backend.core.permissions import get_allowed_workstreams
+    role = await get_user_project_role(user.id, project_id, db)
+    allowed_ws = get_allowed_workstreams(role) if role else None
+
+    # Search chunks containing the query text
+    chunk_query = (
+        select(Chunk.text, Chunk.page_number, Chunk.document_id, Document.original_name, Document.workstream)
+        .join(Document, Chunk.document_id == Document.id)
+        .where(Chunk.project_id == project_id, Chunk.text.ilike(f"%{q}%"))
+    )
+    if allowed_ws:
+        chunk_query = chunk_query.where(Document.workstream.in_([w.value for w in allowed_ws]))
+    chunk_query = chunk_query.limit(20)
+
+    results = (await db.execute(chunk_query)).all()
+
+    return {
+        "query": q,
+        "results": [
+            {
+                "document_id": str(r.document_id),
+                "filename": r.original_name,
+                "workstream": r.workstream.value if r.workstream else "general",
+                "page": r.page_number,
+                "snippet": _extract_snippet(r.text, q),
+            }
+            for r in results
+        ],
+    }
+
+
+def _extract_snippet(text: str, query: str, context_chars: int = 120) -> str:
+    """Extract a snippet around the query match."""
+    lower_text = text.lower()
+    lower_q = query.lower()
+    pos = lower_text.find(lower_q)
+    if pos == -1:
+        return text[:context_chars * 2]
+    start = max(0, pos - context_chars)
+    end = min(len(text), pos + len(query) + context_chars)
+    snippet = text[start:end]
+    if start > 0:
+        snippet = "..." + snippet
+    if end < len(text):
+        snippet = snippet + "..."
+    return snippet
+
+
+@app.get("/api/documents/{doc_id}/versions")
+async def get_document_versions(doc_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get all versions of a document."""
+    doc = (await db.execute(select(Document).where(Document.id == doc_id))).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(404, "Document not found")
+    # Find all versions: same original_name in same project
+    result = await db.execute(
+        select(Document).where(
+            Document.project_id == doc.project_id,
+            Document.original_name == doc.original_name,
+        ).order_by(Document.version.desc())
+    )
+    versions = result.scalars().all()
+    return [
+        {"id": str(v.id), "version": v.version or 1, "status": v.status.value,
+         "file_size": v.file_size, "created_at": v.created_at.isoformat()}
+        for v in versions
     ]
 
 

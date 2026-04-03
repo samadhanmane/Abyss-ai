@@ -214,6 +214,9 @@ class Document(Base):
     workstream = Column(SQLEnum(Workstream, values_callable=lambda e: [m.value for m in e]), default=Workstream.GENERAL)
     folder_id = Column(GUID(), ForeignKey("folders.id"), nullable=True)
     request_item_id = Column(GUID(), ForeignKey("request_items.id"), nullable=True)
+    version = Column(Integer, default=1)
+    parent_doc_id = Column(GUID(), ForeignKey("documents.id"), nullable=True)  # links to original doc for versioning
+    tags = Column(JSON, default=list)  # AI-generated tags
     status = Column(SQLEnum(DocStatus, values_callable=lambda e: [m.value for m in e]), default=DocStatus.UPLOADED)
     page_count = Column(Integer)
     chunk_count = Column(Integer, default=0)
