@@ -223,6 +223,7 @@ class Document(Base):
     version = Column(Integer, default=1)
     parent_doc_id = Column(GUID(), ForeignKey("documents.id"), nullable=True)  # links to original doc for versioning
     tags = Column(JSON, default=list)  # AI-generated tags
+    language = Column(String(10), nullable=True)  # detected language: en, de, fr, etc.
     status = Column(SQLEnum(DocStatus, values_callable=lambda e: [m.value for m in e]), default=DocStatus.UPLOADED)
     page_count = Column(Integer)
     chunk_count = Column(Integer, default=0)

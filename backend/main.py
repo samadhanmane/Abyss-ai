@@ -1439,6 +1439,35 @@ async def _process_document_bg(doc_id: str, file_path: str, original_name: str, 
             doc.page_count = extraction["page_count"]
             doc.ocr_text_preview = extraction["full_text"][:500]
 
+            # 1b. Detect language from text sample
+            try:
+                sample = extraction["full_text"][:500]
+                # Simple heuristic: check for common language markers
+                de_markers = ['und', 'der', 'die', 'das', 'ist', 'für', 'mit', 'von', 'auf', 'nicht', 'GmbH', 'Gesellschaft']
+                fr_markers = ['les', 'des', 'une', 'est', 'dans', 'pour', 'avec', 'sur', 'pas', 'cette']
+                es_markers = ['los', 'las', 'una', 'por', 'para', 'con', 'del', 'que', 'esta']
+                nl_markers = ['van', 'het', 'een', 'zijn', 'voor', 'met', 'niet', 'maar']
+
+                lower = sample.lower()
+                de_count = sum(1 for w in de_markers if f' {w} ' in f' {lower} ' or f' {w}.' in f' {lower}.')
+                fr_count = sum(1 for w in fr_markers if f' {w} ' in f' {lower} ')
+                es_count = sum(1 for w in es_markers if f' {w} ' in f' {lower} ')
+                nl_count = sum(1 for w in nl_markers if f' {w} ' in f' {lower} ')
+
+                if de_count >= 3:
+                    doc.language = 'de'
+                elif fr_count >= 3:
+                    doc.language = 'fr'
+                elif es_count >= 3:
+                    doc.language = 'es'
+                elif nl_count >= 3:
+                    doc.language = 'nl'
+                else:
+                    doc.language = 'en'
+                logger.info(f"Document {doc_id} language: {doc.language}")
+            except Exception:
+                doc.language = 'en'
+
             # 2. Chunk (CPU-bound)
             logger.info(f"Document {doc_id}: chunking {len(extraction['full_text'])} chars")
             chunks = await asyncio.to_thread(
@@ -1609,6 +1638,7 @@ async def list_documents(project_id: str, user: User = Depends(get_current_user)
             "version": d.version or 1,
             "parent_doc_id": str(d.parent_doc_id) if d.parent_doc_id else None,
             "tags": d.tags or [],
+            "language": d.language or "en",
             "request_item_id": str(d.request_item_id) if d.request_item_id else None,
             "page_count": d.page_count, "chunk_count": d.chunk_count,
             "file_size": d.file_size, "preview": (d.ocr_text_preview or "")[:200],
@@ -1939,7 +1969,18 @@ async def create_query(
     await db.flush()
     await db.refresh(query)
 
-    # Run the pipeline (synchronous for now — use Celery for production)
+    # Detect project language (majority vote from indexed docs)
+    lang_result = await db.execute(
+        select(Document.language, func.count(Document.id).label('cnt'))
+        .where(Document.project_id == req.project_id, Document.language.isnot(None))
+        .group_by(Document.language)
+        .order_by(func.count(Document.id).desc())
+        .limit(1)
+    )
+    lang_row = lang_result.first()
+    project_language = lang_row[0] if lang_row else 'en'
+
+    # Run the pipeline
     from backend.modules.agent.pipeline import run_pipeline
 
     try:
@@ -1949,6 +1990,7 @@ async def create_query(
             question=req.question,
             user_role=user.role.value,
             attachment_ids=req.attachment_ids,
+            language=project_language,
         )
 
         # Save results to DB

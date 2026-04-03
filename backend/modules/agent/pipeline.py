@@ -66,6 +66,7 @@ class PipelineState(TypedDict):
     project_id: str
     original_question: str
     user_role: str
+    language: str  # en, de, fr, etc.
     attachment_ids: list[str]
 
     # Stage outputs
@@ -411,6 +412,12 @@ def step_think(state: PipelineState) -> PipelineState:
         for c in state["retrieved_chunks"]
     )
 
+    lang = state.get("language", "en")
+    lang_names = {"en": "English", "de": "German", "fr": "French", "es": "Spanish", "nl": "Dutch"}
+    lang_instruction = ""
+    if lang != "en":
+        lang_instruction = f"\n\nIMPORTANT: The documents are in {lang_names.get(lang, lang)}. Respond in {lang_names.get(lang, lang)}."
+
     system = f"""{role_prompt}
 
 {BASE_RULES}
@@ -418,7 +425,7 @@ def step_think(state: PipelineState) -> PipelineState:
 You are a senior due diligence analyst reviewing documents in an M&A data room.
 Your answers must be evidence-based, precise, and actionable.
 ALWAYS attempt to answer using available data. Note limitations but DO NOT refuse.
-If data is partial, say what you CAN determine and what's missing."""
+If data is partial, say what you CAN determine and what's missing.{lang_instruction}"""
 
     complexity = state.get("query_complexity", "complex")
     if complexity == "simple":
@@ -629,6 +636,7 @@ def run_pipeline(
     question: str,
     user_role: str,
     attachment_ids: list[str] = None,
+    language: str = "en",
 ) -> PipelineState:
     """
     Execute the full analysis pipeline synchronously.
@@ -641,6 +649,7 @@ def run_pipeline(
         "project_id": project_id,
         "original_question": question,
         "user_role": user_role,
+        "language": language,
         "attachment_ids": attachment_ids or [],
         "rewritten_question": "",
         "sub_questions": [],
