@@ -4,6 +4,7 @@ import { useAnalysisStore } from '@/store/analysisStore';
 import { useDocViewer } from '@/hooks/useDocViewer';
 import { useSmartPoll } from '@/hooks/useSmartPoll';
 import { apiListFolders, apiCreateFolder, apiRenameFolder, apiDeleteFolder, apiMoveDocument, apiSearchDocuments, type FolderInfo, type DocInfo, type SearchResult } from '@/api/client';
+import { PageLoading, ContentSkeleton } from '@/components/ui/PageLoader';
 import DocumentViewer from '@/components/doc/DocumentViewer';
 
 const STATUS_DOT: Record<string, string> = { uploaded: '#e6b800', processing: '#e6b800', indexed: '#4ade80', failed: '#ff6b6b' };
@@ -23,6 +24,7 @@ export default function DataRoomPage() {
   const [editingFolder, setEditingFolder] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<string | null>(null);
+  const [pageLoading, setPageLoading] = useState(true);
   const [folderUploadRef] = useState(() => ({ current: null as HTMLInputElement | null }));
   const [uploadingFolder, setUploadingFolder] = useState(false);
   const [folderUploadProgress, setFolderUploadProgress] = useState('');
@@ -38,8 +40,8 @@ export default function DataRoomPage() {
 
   useEffect(() => {
     if (!project) { navigate('/projects'); return; }
-    loadDocuments();
-    loadFolders();
+    setPageLoading(true);
+    Promise.all([loadDocuments(), loadFolders()]).finally(() => setPageLoading(false));
   }, [project?.id]);
 
   // Smart polling while processing
@@ -170,6 +172,8 @@ export default function DataRoomPage() {
     await apiMoveDocument(docId, folderId);
     await loadDocuments();
   };
+
+  if (pageLoading) return <PageLoading text="Loading data room..." />;
 
   return (
     <div className="max-w-4xl mx-auto">

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { apiListRequests, apiCreateRequest, apiUpdateRequest, apiDeleteRequest, apiImportRequestList, apiUploadDocument, apiGetMyRole, type RequestItem } from '@/api/client';
 import { useAnalysisStore } from '@/store/analysisStore';
+import { ContentSkeleton } from '@/components/ui/PageLoader';
 
 const WS_TABS = [
   { value: '', label: 'All' },
@@ -34,6 +35,7 @@ export default function RequestListSection() {
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
   const [myRole, setMyRole] = useState<string | null>(null);
+  const [pageLoading, setPageLoading] = useState(true);
   const isSellSide = myRole === 'sell_side';
   const isBuySide = myRole?.startsWith('buy_side');
   const isAdmin = myRole === 'admin';
@@ -44,7 +46,10 @@ export default function RequestListSection() {
     setItems(data);
   };
 
-  useEffect(() => { load(); }, [project?.id, wsFilter]);
+  useEffect(() => {
+    setPageLoading(true);
+    load().finally(() => setPageLoading(false));
+  }, [project?.id, wsFilter]);
 
   // Load role
   useEffect(() => {
@@ -259,6 +264,9 @@ export default function RequestListSection() {
           {importResult}
         </p>
       )}
+
+      {/* Loading state */}
+      {pageLoading && <ContentSkeleton rows={4} />}
 
       {/* Request items table */}
       <div className="max-w-[800px] mx-auto space-y-1.5">

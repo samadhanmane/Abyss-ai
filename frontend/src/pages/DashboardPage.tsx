@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useDocViewer } from '@/hooks/useDocViewer';
@@ -10,6 +10,7 @@ import PipelineTracker from '@/components/report/PipelineTracker';
 import AnalysisSection from '@/components/analysis/AnalysisSection';
 import DocumentViewer from '@/components/doc/DocumentViewer';
 import UploadProgress from '@/components/upload/UploadProgress';
+import { PageLoading } from '@/components/ui/PageLoader';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -21,12 +22,14 @@ export default function DashboardPage() {
   const loadDocuments = useAnalysisStore((s) => s.loadDocuments);
   const loadStats = useAnalysisStore((s) => s.loadStats);
   const { isOpen, docId, filename, targetPage, highlightText, close } = useDocViewer();
+  const [pageReady, setPageReady] = useState(false);
 
   const hasProcessing = documents.some(d => d.status === 'processing' || d.status === 'uploaded');
 
   useEffect(() => {
     if (!currentProject) { navigate('/projects'); return; }
-    runAnalysis();
+    setPageReady(false);
+    runAnalysis().finally(() => setPageReady(true));
   }, [currentProject?.id]);
 
   // Smart polling: only when docs are processing, with exponential backoff
@@ -40,6 +43,8 @@ export default function DashboardPage() {
     initialInterval: 2000,
     maxInterval: 30000,
   });
+
+  if (!pageReady) return <PageLoading text="Loading Q&A..." />;
 
   return (
     <>
