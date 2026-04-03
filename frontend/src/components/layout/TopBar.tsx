@@ -321,26 +321,11 @@ export default function TopBar({ className = '', chatRef }: Props) {
           <span className="sm:hidden">{user?.role?.replace(/_/g, ' ').split(' ').map(w => w[0]).join('')}</span>
         </button>
 
-        {/* Exports */}
-        <button type="button" onClick={() => setShowExportModal(true)} disabled={messages.length === 0}
-          className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)]"
-          style={{ opacity: messages.length === 0 ? 0.4 : 1 }}>
-          PDF
+        {/* Export */}
+        <button type="button" onClick={() => setShowExportModal(true)}
+          className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)]">
+          Export
         </button>
-        {currentProject && (
-          <>
-            <a href={`${(import.meta as any).env?.VITE_API_URL ?? '/api'}/export/${currentProject.id}/docx`}
-              className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)] hidden sm:inline-block"
-              target="_blank" rel="noreferrer">
-              DOCX
-            </a>
-            <a href={`${(import.meta as any).env?.VITE_API_URL ?? '/api'}/export/${currentProject.id}/xlsx`}
-              className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)] hidden sm:inline-block"
-              target="_blank" rel="noreferrer">
-              XLSX
-            </a>
-          </>
-        )}
 
         <div className="relative">
           <div
@@ -391,53 +376,107 @@ export default function TopBar({ className = '', chatRef }: Props) {
           >
             {!exporting ? (
               <>
-                <h3 className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text-bright)' }}>
-                  Export Report
-                </h3>
-                <p className="text-[12px] mb-4" style={{ color: 'var(--text-abyss)' }}>
-                  Export {messages.filter(m => m.role === 'user').length} Q&A pairs as PDF with findings, metrics, and recommendations.
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleExport}
-                    className="pressable rounded-lg px-5 py-2 text-[12px] font-medium"
-                    style={{ background: 'var(--glow)', color: 'var(--abyss)' }}
-                  >
-                    Export PDF
+                <h3 className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text-bright)' }}>Export Report</h3>
+                <p className="text-[12px] mb-4" style={{ color: 'var(--text-abyss)' }}>Choose export format:</p>
+
+                <div className="space-y-2 mb-4">
+                  {/* PDF */}
+                  <button onClick={handleExport} disabled={messages.length === 0}
+                    className="w-full glass pressable rounded-xl px-4 py-3 text-left flex items-center gap-3 transition-all hover:border-[rgba(0,180,216,0.30)]"
+                    style={{ border: '1px solid var(--glass-border)', opacity: messages.length === 0 ? 0.4 : 1 }}>
+                    <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'rgba(255,80,80,0.10)', color: '#ff6b6b' }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    </div>
+                    <div>
+                      <p className="text-[12px] font-semibold" style={{ color: 'var(--text-bright)' }}>PDF</p>
+                      <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Q&A analysis with findings and metrics</p>
+                    </div>
                   </button>
-                  <button
-                    onClick={() => setShowExportModal(false)}
-                    className="pressable rounded-lg px-5 py-2 text-[12px] font-medium"
-                    style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid var(--glass-border)', color: 'var(--text-mid)' }}
-                  >
-                    Cancel
-                  </button>
+
+                  {/* DOCX */}
+                  {currentProject && (
+                    <button onClick={async () => {
+                      setExporting(true); setExportProgress('Generating DOCX...');
+                      try {
+                        const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
+                        const token = localStorage.getItem('aidd_token');
+                        const res = await fetch(`${base}/export/${currentProject.id}/docx`, {
+                          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+                        });
+                        if (!res.ok) throw new Error('Export failed');
+                        setExportProgress('Downloading...');
+                        const blob = await res.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a'); a.href = url;
+                        a.download = `abyss-${currentProject.name.replace(/\s+/g, '-').toLowerCase()}-report.docx`;
+                        a.click(); URL.revokeObjectURL(url);
+                        setExportProgress('Done!'); await new Promise(r => setTimeout(r, 800));
+                      } catch (e) { setExportProgress(`Failed: ${e instanceof Error ? e.message : 'Error'}`); await new Promise(r => setTimeout(r, 2000)); }
+                      finally { setExporting(false); setShowExportModal(false); setExportProgress(''); }
+                    }}
+                      className="w-full glass pressable rounded-xl px-4 py-3 text-left flex items-center gap-3 transition-all hover:border-[rgba(0,180,216,0.30)]"
+                      style={{ border: '1px solid var(--glass-border)' }}>
+                      <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'rgba(0,180,216,0.10)', color: 'var(--glow)' }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                      </div>
+                      <div>
+                        <p className="text-[12px] font-semibold" style={{ color: 'var(--text-bright)' }}>DOCX</p>
+                        <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Full DD report with request list, test results, Q&A</p>
+                      </div>
+                    </button>
+                  )}
+
+                  {/* XLSX */}
+                  {currentProject && (
+                    <button onClick={async () => {
+                      setExporting(true); setExportProgress('Generating XLSX...');
+                      try {
+                        const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
+                        const token = localStorage.getItem('aidd_token');
+                        const res = await fetch(`${base}/export/${currentProject.id}/xlsx`, {
+                          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+                        });
+                        if (!res.ok) throw new Error('Export failed');
+                        setExportProgress('Downloading...');
+                        const blob = await res.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a'); a.href = url;
+                        a.download = `abyss-${currentProject.name.replace(/\s+/g, '-').toLowerCase()}-export.xlsx`;
+                        a.click(); URL.revokeObjectURL(url);
+                        setExportProgress('Done!'); await new Promise(r => setTimeout(r, 800));
+                      } catch (e) { setExportProgress(`Failed: ${e instanceof Error ? e.message : 'Error'}`); await new Promise(r => setTimeout(r, 2000)); }
+                      finally { setExporting(false); setShowExportModal(false); setExportProgress(''); }
+                    }}
+                      className="w-full glass pressable rounded-xl px-4 py-3 text-left flex items-center gap-3 transition-all hover:border-[rgba(0,180,216,0.30)]"
+                      style={{ border: '1px solid var(--glass-border)' }}>
+                      <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'rgba(74,222,128,0.10)', color: '#4ade80' }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+                      </div>
+                      <div>
+                        <p className="text-[12px] font-semibold" style={{ color: 'var(--text-bright)' }}>XLSX</p>
+                        <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Request list + DD tests per workstream sheet</p>
+                      </div>
+                    </button>
+                  )}
                 </div>
+
+                <button onClick={() => setShowExportModal(false)}
+                  className="w-full text-center text-[11px] py-1" style={{ color: 'var(--text-abyss)' }}>Cancel</button>
               </>
             ) : (
-              <div className="text-center py-2">
+              <div className="text-center py-4">
                 <div className="flex items-center justify-center gap-2 mb-3">
                   <div className="w-[6px] h-[6px] rounded-full dot-1" style={{ background: 'var(--glow)' }} />
                   <div className="w-[6px] h-[6px] rounded-full dot-2" style={{ background: 'var(--glow)' }} />
                   <div className="w-[6px] h-[6px] rounded-full dot-3" style={{ background: 'var(--glow)' }} />
                 </div>
-                <p className="text-[13px] font-medium" style={{ color: 'var(--text-bright)' }}>
-                  {exportProgress}
-                </p>
+                <p className="text-[13px] font-medium" style={{ color: 'var(--text-bright)' }}>{exportProgress}</p>
                 <div className="mt-3 h-[3px] rounded-full overflow-hidden" style={{ background: 'rgba(0,180,216,0.12)' }}>
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      background: 'linear-gradient(90deg, var(--glow), var(--ray))',
-                      width: exportProgress === 'Done!' ? '100%'
-                        : exportProgress.includes('Finalizing') ? '90%'
-                        : exportProgress.includes('Writing') ? '60%'
-                        : exportProgress.includes('Building') ? '30%'
-                        : exportProgress.includes('Preparing') ? '10%'
-                        : '50%',
-                      transition: 'width 0.4s ease',
-                    }}
-                  />
+                  <div className="h-full rounded-full" style={{
+                    background: 'linear-gradient(90deg, var(--glow), var(--ray))',
+                    width: exportProgress.includes('Done') ? '100%' : exportProgress.includes('Download') ? '80%' : '40%',
+                    transition: 'width 0.4s ease',
+                  }} />
                 </div>
               </div>
             )}
