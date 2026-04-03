@@ -23,6 +23,9 @@ export default function DataRoomPage() {
   const [editingFolder, setEditingFolder] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<string | null>(null);
+  const [folderUploadRef] = useState(() => ({ current: null as HTMLInputElement | null }));
+  const [uploadingFolder, setUploadingFolder] = useState(false);
+  const [folderUploadProgress, setFolderUploadProgress] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -95,6 +98,74 @@ export default function DataRoomPage() {
     } finally { setSearching(false); }
   };
 
+  const handleFolderUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0 || !project) return;
+
+    setUploadingFolder(true);
+    setFolderUploadProgress(`Processing ${files.length} files...`);
+
+    try {
+      // Build folder structure from file paths
+      const folderMap = new Map<string, string>(); // path -> folder_id
+      const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
+      const token = localStorage.getItem('aidd_token');
+      const headers: Record<string, string> = token ? { 'Authorization': `Bearer ${token}` } : {};
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const relativePath = (file as any).webkitRelativePath || file.name;
+        const parts = relativePath.split('/');
+
+        // Create folders for each path segment (except the filename)
+        let parentId: string | null = currentFolder;
+        for (let j = 0; j < parts.length - 1; j++) {
+          const folderPath = parts.slice(0, j + 1).join('/');
+          if (!folderMap.has(folderPath)) {
+            setFolderUploadProgress(`Creating folder: ${parts[j]}`);
+            try {
+              const r = await apiCreateFolder(project.id, parts[j], parentId || undefined);
+              folderMap.set(folderPath, r.id);
+              parentId = r.id;
+            } catch {
+              // Folder might already exist — try to find it
+              const existing = folders.find(f => f.name === parts[j] && f.parent_id === parentId);
+              if (existing) {
+                folderMap.set(folderPath, existing.id);
+                parentId = existing.id;
+              }
+            }
+          } else {
+            parentId = folderMap.get(folderPath) || null;
+          }
+        }
+
+        // Upload the file into the correct folder
+        setFolderUploadProgress(`Uploading ${i + 1}/${files.length}: ${file.name}`);
+        const fd = new FormData();
+        fd.append('project_id', project.id);
+        fd.append('file', file);
+        fd.append('workstream', 'general');
+        if (parentId) fd.append('folder_id', parentId);
+
+        try {
+          await fetch(`${base}/documents/upload`, { method: 'POST', headers, body: fd });
+        } catch {
+          // Skip failed files, continue
+        }
+      }
+
+      setFolderUploadProgress('Done!');
+      await loadFolders();
+      await loadDocuments();
+      setTimeout(() => { setFolderUploadProgress(''); setUploadingFolder(false); }, 1500);
+    } catch {
+      setFolderUploadProgress('Upload failed');
+      setTimeout(() => { setFolderUploadProgress(''); setUploadingFolder(false); }, 2000);
+    }
+    e.target.value = '';
+  };
+
   const handleMoveDoc = async (docId: string, folderId: string | null) => {
     await apiMoveDocument(docId, folderId);
     await loadDocuments();
@@ -110,20 +181,38 @@ export default function DataRoomPage() {
           </p>
         </div>
         <div className="flex gap-2">
+          <input type="file" ref={el => { folderUploadRef.current = el; }}
+            className="hidden" multiple
+            {...{ webkitdirectory: '', directory: '', mozdirectory: '' } as any}
+            onChange={handleFolderUpload} />
           <button onClick={() => setShowNewFolder(true)}
             className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium"
             style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
             New Folder
           </button>
+          <button onClick={() => folderUploadRef.current?.click()} disabled={uploadingFolder}
+            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium"
+            style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)', opacity: uploadingFolder ? 0.5 : 1 }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><polyline points="17 8 12 3 7 8"/></svg>
+            Upload Folder
+          </button>
           <button onClick={() => navigate('/upload')}
             className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium"
             style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            Upload
+            Upload Files
           </button>
         </div>
       </div>
+
+      {/* Folder upload progress */}
+      {uploadingFolder && folderUploadProgress && (
+        <div className="glass rounded-xl px-4 py-2.5 mb-3 flex items-center gap-3" style={{ border: '1px solid var(--glass-border)' }}>
+          <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: 'var(--glow)' }} />
+          <span className="text-[11px]" style={{ color: 'var(--text-mid)' }}>{folderUploadProgress}</span>
+        </div>
+      )}
 
       {/* Breadcrumb */}
       <div className="flex items-center gap-1 mb-4 text-[11px]" style={{ color: 'var(--text-abyss)' }}>
