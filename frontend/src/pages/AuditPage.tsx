@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import ReviewBanner from '@/components/ui/ReviewBanner';
 import {
   apiRunAudit, apiRunDDTest, apiListDDTests, apiListRequests,
   apiCreateTestRoutine, apiListTestRoutines, apiDeleteTestRoutine, apiRunTestRoutine,
@@ -135,7 +136,8 @@ export default function AuditPage() {
           {auditLoading && <div className="flex justify-center py-12 gap-2"><span className="w-[6px] h-[6px] rounded-full dot-1" style={{ background: 'var(--glow)' }}/><span className="w-[6px] h-[6px] rounded-full dot-2" style={{ background: 'var(--glow)' }}/><span className="w-[6px] h-[6px] rounded-full dot-3" style={{ background: 'var(--glow)' }}/></div>}
           {!auditLoading && s && (
             <>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+              <ReviewBanner initialStatus="pending_review" />
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5 mt-3">
                 <div className="glass rounded-xl p-4 text-center" style={{ border: '1px solid var(--glass-border)' }}>
                   <p className="text-[28px] font-bold" style={{ color: 'var(--text-bright)' }}>{s.score}%</p>
                   <p className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--text-abyss)' }}>Completeness</p>
@@ -220,11 +222,12 @@ export default function AuditPage() {
                   const st = STATUS_STYLE[t.status] || STATUS_STYLE.pending;
                   return (
                     <div key={t.id} className="glass rounded-xl p-4" style={{ border: '1px solid var(--glass-border)' }}>
-                      <div className="flex items-center gap-2 mb-2">
+                      <div className="flex items-center gap-2 mb-1">
                         <span className="text-[8px] font-bold uppercase rounded-full px-2 py-[2px]" style={{ background: st.bg, border: `1px solid ${st.border}`, color: st.color }}>{st.label}</span>
                         <span className="text-[12px] font-semibold" style={{ color: 'var(--text-bright)' }}>{t.test_name}</span>
                         <span className="text-[10px] font-mono" style={{ color: st.color }}>{t.score}/100</span>
                       </div>
+                      <ReviewBanner initialStatus="pending_review" />
                       {t.findings && t.findings.length > 0 && (
                         <div className="space-y-1 mt-2">
                           {t.findings.map((f: any, i: number) => (

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiRunAnalysis } from '@/api/client';
 import { useAnalysisStore } from '@/store/analysisStore';
+import ReviewBanner from '@/components/ui/ReviewBanner';
 import SwotView from './SwotView';
 import SentimentView from './SentimentView';
 import LegalSentimentView from './LegalSentimentView';
@@ -107,6 +108,7 @@ export default function AnalysisSection() {
       {/* Results */}
       {!loading && activeType && results[activeType] && (
         <div className="max-w-[800px] mx-auto">
+          <ReviewBanner initialStatus="pending_review" />
           {activeType === 'swot' && <SwotView data={results.swot as any} />}
           {activeType === 'sentiment' && <SentimentView data={results.sentiment as any} />}
           {activeType === 'legal-sentiment' && <LegalSentimentView data={results['legal-sentiment'] as any} />}
