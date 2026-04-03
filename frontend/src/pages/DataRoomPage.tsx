@@ -1,7 +1,8 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useDocViewer } from '@/hooks/useDocViewer';
+import { useSmartPoll } from '@/hooks/useSmartPoll';
 import { apiListFolders, apiCreateFolder, apiRenameFolder, apiDeleteFolder, apiMoveDocument, apiSearchDocuments, type FolderInfo, type DocInfo, type SearchResult } from '@/api/client';
 import DocumentViewer from '@/components/doc/DocumentViewer';
 
@@ -25,7 +26,6 @@ export default function DataRoomPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const loadFolders = async () => {
     if (!project) return;
@@ -39,16 +39,10 @@ export default function DataRoomPage() {
     loadFolders();
   }, [project?.id]);
 
-  // Poll while processing
-  useEffect(() => {
-    const hasProcessing = documents.some(d => d.status === 'processing');
-    if (hasProcessing && !pollRef.current) {
-      pollRef.current = setInterval(loadDocuments, 3000);
-    } else if (!hasProcessing && pollRef.current) {
-      clearInterval(pollRef.current); pollRef.current = null;
-    }
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, [documents]);
+  // Smart polling while processing
+  const hasProcessing = documents.some(d => d.status === 'processing');
+  const pollCb = useCallback(async () => { await loadDocuments(); }, [loadDocuments]);
+  useSmartPoll(pollCb, { enabled: hasProcessing, initialInterval: 2000, maxInterval: 30000 });
 
   // Filter docs by current folder
   const currentDocs = documents.filter(d => {

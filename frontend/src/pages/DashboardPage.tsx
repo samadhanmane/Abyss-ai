@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useDocViewer } from '@/hooks/useDocViewer';
+import { useSmartPoll } from '@/hooks/useSmartPoll';
 import ReportSection from '@/components/report/ReportSection';
 import AIDisclaimer from '@/components/ui/AIDisclaimer';
 import ChatSection from '@/components/chat/ChatSection';
@@ -12,34 +13,33 @@ import UploadProgress from '@/components/upload/UploadProgress';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const result = useAnalysisStore((s) => s.result);
-  const isLoading = useAnalysisStore((s) => s.isLoading);
-  const runAnalysis = useAnalysisStore((s) => s.runAnalysis);
   const currentProject = useAnalysisStore((s) => s.currentProject);
   const currentQuery = useAnalysisStore((s) => s.currentQuery);
   const pipelineSteps = useAnalysisStore((s) => s.pipelineSteps);
   const documents = useAnalysisStore((s) => s.documents);
+  const runAnalysis = useAnalysisStore((s) => s.runAnalysis);
   const loadDocuments = useAnalysisStore((s) => s.loadDocuments);
   const loadStats = useAnalysisStore((s) => s.loadStats);
   const { isOpen, docId, filename, targetPage, highlightText, close } = useDocViewer();
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const hasProcessing = documents.some(d => d.status === 'processing' || d.status === 'uploaded');
 
   useEffect(() => {
     if (!currentProject) { navigate('/projects'); return; }
     runAnalysis();
   }, [currentProject?.id]);
 
-  useEffect(() => {
-    const hasProcessing = documents.some(d => d.status === 'processing' || d.status === 'uploaded');
-    if (hasProcessing && !pollRef.current) {
-      pollRef.current = setInterval(() => { loadDocuments(); loadStats(); }, 3000);
-    } else if (!hasProcessing && pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-      loadDocuments(); loadStats();
-    }
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, [documents]);
+  // Smart polling: only when docs are processing, with exponential backoff
+  const pollCallback = useCallback(async () => {
+    await loadDocuments();
+    await loadStats();
+  }, [loadDocuments, loadStats]);
+
+  useSmartPoll(pollCallback, {
+    enabled: hasProcessing,
+    initialInterval: 2000,
+    maxInterval: 30000,
+  });
 
   return (
     <>

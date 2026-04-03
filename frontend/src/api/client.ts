@@ -10,19 +10,39 @@ function getToken(): string | null {
   return localStorage.getItem('aidd_token');
 }
 
-async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, opts: RequestInit = {}, retries = 2): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = { ...(opts.headers as Record<string, string> || {}) };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (opts.body && !(opts.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
   }
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Request failed: ${res.status}`);
+
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(`${BASE}${path}`, { ...opts, headers });
+      if (res.status === 503 || res.status === 502) {
+        // Server sleeping/restarting — retry with backoff
+        if (attempt < retries) {
+          await new Promise(r => setTimeout(r, (attempt + 1) * 2000));
+          continue;
+        }
+      }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || `Request failed: ${res.status}`);
+      }
+      return res.json();
+    } catch (e) {
+      lastError = e instanceof Error ? e : new Error(String(e));
+      if (attempt < retries && (lastError.message.includes('fetch') || lastError.message.includes('network') || lastError.message.includes('503'))) {
+        await new Promise(r => setTimeout(r, (attempt + 1) * 2000));
+        continue;
+      }
+    }
   }
-  return res.json();
+  throw lastError || new Error('Request failed');
 }
 
 // ── Auth ──────────────────────────────────────────────
