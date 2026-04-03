@@ -36,7 +36,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     if (email === DEMO_EMAIL && password === DEMO_PASSWORD) {
       localStorage.setItem('aidd_token', DEMO_TOKEN);
       set({
-        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'vc_analyst' },
+        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'admin' },
         isAuthenticated: true,
       });
       return;
@@ -68,7 +68,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     }
     if (token === DEMO_TOKEN) {
       set({
-        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'vc_analyst' },
+        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'admin' },
         isAuthenticated: true,
       });
       return;

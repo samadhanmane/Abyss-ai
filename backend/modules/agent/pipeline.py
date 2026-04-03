@@ -165,7 +165,7 @@ def step_rewrite_query(state: PipelineState) -> PipelineState:
     """
     t0 = time.time()
 
-    role_context = ROLE_PROMPTS.get(state["user_role"], ROLE_PROMPTS["vc_analyst"])
+    role_context = ROLE_PROMPTS.get(state["user_role"], ROLE_PROMPTS["admin"])
 
     prompt = f"""You are a query optimizer for an M&A due diligence system.
 Your job is to make the question retrieve the BEST possible document chunks.
@@ -403,7 +403,7 @@ def step_think(state: PipelineState) -> PipelineState:
     """
     t0 = time.time()
 
-    role_prompt = ROLE_PROMPTS.get(state["user_role"], ROLE_PROMPTS["vc_analyst"])
+    role_prompt = ROLE_PROMPTS.get(state["user_role"], ROLE_PROMPTS["admin"])
 
     # Build context from retrieved chunks
     context = "\n\n---\n\n".join(
