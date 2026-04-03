@@ -27,7 +27,9 @@ import AuditPage from "./pages/AuditPage";
 import PlanningPage from "./pages/PlanningPage";
 import AuditTrailPage from "./pages/AuditTrailPage";
 import TeamPage from "./pages/TeamPage";
+import PrivacyPage from "./pages/PrivacyPage";
 import NotFound from "./pages/NotFound";
+import CookieConsent from "./components/ui/CookieConsent";
 
 const queryClient = new QueryClient();
 
@@ -79,6 +81,8 @@ function AppInner() {
           <Route path="/upload" element={<WithProjectLayout><UploadPage2 /></WithProjectLayout>} />
           <Route path="/team" element={<WithProjectLayout><TeamPage /></WithProjectLayout>} />
 
+          <Route path="/privacy" element={<PrivacyPage />} />
+
           {/* Default + 404 */}
           <Route path="/" element={<RequireAuth><Navigate to="/projects" /></RequireAuth>} />
           <Route path="*" element={<NotFound />} />
@@ -94,6 +98,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <AppInner />
+      <CookieConsent />
     </TooltipProvider>
   </QueryClientProvider>
 );
