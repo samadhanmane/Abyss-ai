@@ -1,3 +1,12 @@
+---
+title: ABYSS AI DD
+emoji: 🌊
+colorFrom: blue
+colorTo: cyan
+sdk: docker
+pinned: false
+---
+
 # ABYSS — AI-Powered M&A Due Diligence Virtual Data Room
 
 A multi-party Virtual Data Room (VDR) platform for mergers & acquisitions due diligence. Upload documents, get perspective-specific AI analysis with structured findings, risk scores, and source citations. Supports Buy Side, Sell Side, and Admin workflows with role-based access, request lists, audit trails, and Human-in-the-Loop review.
