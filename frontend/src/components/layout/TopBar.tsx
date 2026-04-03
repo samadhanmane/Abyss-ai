@@ -321,17 +321,26 @@ export default function TopBar({ className = '', chatRef }: Props) {
           <span className="sm:hidden">{user?.role?.replace(/_/g, ' ').split(' ').map(w => w[0]).join('')}</span>
         </button>
 
-        {/* PDF Export */}
-        <button
-          type="button"
+        {/* Exports */}
+        <button type="button" onClick={() => setShowExportModal(true)} disabled={messages.length === 0}
           className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)]"
-          onClick={() => setShowExportModal(true)}
-          disabled={messages.length === 0}
-          style={{ opacity: messages.length === 0 ? 0.4 : 1 }}
-        >
-          <span className="hidden sm:inline">Export PDF</span>
-          <span className="sm:hidden">PDF</span>
+          style={{ opacity: messages.length === 0 ? 0.4 : 1 }}>
+          PDF
         </button>
+        {currentProject && (
+          <>
+            <a href={`${(import.meta as any).env?.VITE_API_URL ?? '/api'}/export/${currentProject.id}/docx`}
+              className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)] hidden sm:inline-block"
+              target="_blank" rel="noreferrer">
+              DOCX
+            </a>
+            <a href={`${(import.meta as any).env?.VITE_API_URL ?? '/api'}/export/${currentProject.id}/xlsx`}
+              className="glass pressable rounded-full px-3 md:px-5 py-[5px] md:py-[7px] text-[10px] md:text-xs font-medium text-doc-text-secondary hover:bg-[rgba(0,180,216,0.10)] hidden sm:inline-block"
+              target="_blank" rel="noreferrer">
+              XLSX
+            </a>
+          </>
+        )}
 
         <div className="relative">
           <div

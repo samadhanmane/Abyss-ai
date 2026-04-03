@@ -621,6 +621,29 @@ export async function apiGetSuggestions(projectId: string): Promise<{ suggestion
   return request(`/suggestions/${projectId}`);
 }
 
+// ── Export ───────────────────────────────────────────
+
+export function getExportDocxUrl(projectId: string, workstream?: string): string {
+  const base = import.meta.env.VITE_API_URL ?? '/api';
+  return `${base}/export/${projectId}/docx${workstream ? `?workstream=${workstream}` : ''}`;
+}
+
+export function getExportXlsxUrl(projectId: string): string {
+  const base = import.meta.env.VITE_API_URL ?? '/api';
+  return `${base}/export/${projectId}/xlsx`;
+}
+
+// ── Audit Trail ─────────────────────────────────────
+
+export interface AuditLogEntry {
+  id: string; user_name: string; user_email: string; action: string;
+  resource_type: string | null; ip_address: string | null; created_at: string;
+}
+
+export async function apiGetAuditTrail(projectId: string, limit?: number): Promise<AuditLogEntry[]> {
+  return request(`/audit-trail/${projectId}${limit ? `?limit=${limit}` : ''}`);
+}
+
 // ── Pipeline tracker ──────────────────────────────────
 
 export async function apiPipelineStatus(queryId: string): Promise<PipelineStep[]> {

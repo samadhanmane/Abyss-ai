@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useDocViewer } from '@/hooks/useDocViewer';
 import ReportSection from '@/components/report/ReportSection';
+import AIDisclaimer from '@/components/ui/AIDisclaimer';
 import ChatSection from '@/components/chat/ChatSection';
 import PipelineTracker from '@/components/report/PipelineTracker';
 import AnalysisSection from '@/components/analysis/AnalysisSection';
@@ -47,6 +48,9 @@ export default function DashboardPage() {
         <AnalysisSection />
         {pipelineSteps.length > 0 && <PipelineTracker steps={pipelineSteps} query={currentQuery} />}
         <ChatSection />
+      </div>
+      <div className="max-w-5xl mx-auto mt-8 mb-4">
+        <AIDisclaimer />
       </div>
       <UploadProgress />
       {isOpen && (

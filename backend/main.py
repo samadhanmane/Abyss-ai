@@ -2751,6 +2751,269 @@ Be specific to actual legal language found. If no legal docs found, note that.""
             raise HTTPException(500, f"Analysis failed: {str(e)}")
 
 
+# ══════════════════════════════════════════════════════
+# EXPORT ROUTES (DOCX + XLSX)
+# ══════════════════════════════════════════════════════
+
+@app.get("/api/export/{project_id}/docx")
+async def export_docx(project_id: str, workstream: Optional[str] = None, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Export DD report as DOCX, optionally filtered by workstream."""
+    from docx import Document as DocxDoc
+    from docx.shared import Inches, Pt, RGBColor
+    from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
+    import io
+
+    project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Project not found")
+
+    # Get data
+    req_query = select(RequestItem).where(RequestItem.project_id == project_id)
+    if workstream:
+        try: req_query = req_query.where(RequestItem.workstream == Workstream(workstream))
+        except ValueError: pass
+    requests = (await db.execute(req_query.order_by(RequestItem.workstream))).scalars().all()
+
+    test_results = (await db.execute(
+        select(DDTestResult).where(DDTestResult.project_id == project_id).order_by(DDTestResult.created_at.desc())
+    )).scalars().all()
+
+    queries = (await db.execute(
+        select(Query).where(Query.project_id == project_id, Query.structured_answer.isnot(None)).order_by(Query.created_at.desc()).limit(20)
+    )).scalars().all()
+
+    # Build DOCX
+    doc = DocxDoc()
+    style = doc.styles['Normal']
+    style.font.name = 'Calibri'
+    style.font.size = Pt(10)
+
+    # Title
+    title = doc.add_heading('ABYSS — Due Diligence Report', level=0)
+    title.alignment = WD_PARAGRAPH_ALIGNMENT.CENTER
+
+    doc.add_paragraph(f'Project: {project.name}')
+    doc.add_paragraph(f'Company: {project.company_name or "N/A"} | Industry: {project.industry or "N/A"}')
+    doc.add_paragraph(f'Generated: {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}')
+    if workstream:
+        doc.add_paragraph(f'Workstream: {workstream.upper()}')
+    doc.add_paragraph('')
+
+    # Request List
+    doc.add_heading('Request List Status', level=1)
+    if requests:
+        table = doc.add_table(rows=1, cols=5)
+        table.style = 'Table Grid'
+        for i, h in enumerate(['#', 'Workstream', 'Audit Field', 'Question', 'Status']):
+            table.rows[0].cells[i].text = h
+        for j, r in enumerate(requests):
+            row = table.add_row()
+            row.cells[0].text = str(j + 1)
+            row.cells[1].text = r.workstream.value
+            row.cells[2].text = r.audit_field
+            row.cells[3].text = r.question[:100]
+            row.cells[4].text = r.status.value.replace('_', ' ').title()
+    else:
+        doc.add_paragraph('No request items.')
+
+    # DD Test Results
+    doc.add_heading('DD Test Results', level=1)
+    for t in test_results[:15]:
+        p = doc.add_paragraph()
+        run = p.add_run(f'[{t.status.upper()}] {t.test_name} — Score: {t.score}/100')
+        run.bold = True
+        if t.status == 'fail':
+            run.font.color.rgb = RGBColor(200, 30, 30)
+        elif t.status == 'pass':
+            run.font.color.rgb = RGBColor(34, 139, 34)
+        for f in (t.findings or []):
+            doc.add_paragraph(f'  [{f.get("severity", "info").upper()}] {f.get("title", "")}: {f.get("description", "")}', style='List Bullet')
+        for r in (t.recommendations or []):
+            doc.add_paragraph(f'  → {r}', style='List Bullet 2')
+
+    # Q&A Summary
+    if queries:
+        doc.add_heading('Analysis Q&A', level=1)
+        for q in queries[:10]:
+            doc.add_heading(q.original_question[:80], level=3)
+            sa = q.structured_answer or {}
+            doc.add_paragraph(sa.get('summary', q.raw_answer[:200] if q.raw_answer else 'No answer'))
+            for f in (sa.get('findings') or [])[:5]:
+                doc.add_paragraph(f'[{f.get("severity", "").upper()}] {f.get("title", "")}: {f.get("description", "")}', style='List Bullet')
+
+    # Save to buffer
+    buf = io.BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+
+    from fastapi.responses import StreamingResponse
+    filename = f'abyss-{project.name.replace(" ", "-").lower()}-report.docx'
+    return StreamingResponse(buf, media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                             headers={'Content-Disposition': f'attachment; filename="{filename}"'})
+
+
+@app.get("/api/export/{project_id}/xlsx")
+async def export_xlsx(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Export request list + DD test results as XLSX with workstream sheets."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    import io
+
+    project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Project not found")
+
+    wb = Workbook()
+
+    # Sheet 1: Request List
+    ws = wb.active
+    ws.title = 'Request List'
+    headers = ['#', 'Workstream', 'Audit Field', 'Question', 'Priority', 'Status', 'Docs Attached']
+    header_fill = PatternFill(start_color='00B4D8', end_color='00B4D8', fill_type='solid')
+    header_font = Font(bold=True, color='FFFFFF', size=10)
+    for i, h in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=i, value=h)
+        cell.fill = header_fill
+        cell.font = header_font
+
+    requests = (await db.execute(
+        select(RequestItem).where(RequestItem.project_id == project_id).order_by(RequestItem.workstream)
+    )).scalars().all()
+
+    for j, r in enumerate(requests, 2):
+        doc_count = (await db.execute(select(func.count(Document.id)).where(Document.request_item_id == r.id))).scalar() or 0
+        ws.cell(row=j, column=1, value=j - 1)
+        ws.cell(row=j, column=2, value=r.workstream.value)
+        ws.cell(row=j, column=3, value=r.audit_field)
+        ws.cell(row=j, column=4, value=r.question)
+        ws.cell(row=j, column=5, value=r.priority)
+        ws.cell(row=j, column=6, value=r.status.value.replace('_', ' ').title())
+        ws.cell(row=j, column=7, value=doc_count)
+
+    # Auto-width
+    for col in ws.columns:
+        max_len = max(len(str(c.value or '')) for c in col)
+        ws.column_dimensions[col[0].column_letter].width = min(max_len + 2, 50)
+
+    # Per-workstream sheets
+    for ws_name in ['legal', 'tax', 'commercial']:
+        ws_items = [r for r in requests if r.workstream.value == ws_name]
+        if not ws_items:
+            continue
+        sheet = wb.create_sheet(title=ws_name.title())
+        for i, h in enumerate(headers, 1):
+            cell = sheet.cell(row=1, column=i, value=h)
+            cell.fill = header_fill
+            cell.font = header_font
+        for j, r in enumerate(ws_items, 2):
+            doc_count = (await db.execute(select(func.count(Document.id)).where(Document.request_item_id == r.id))).scalar() or 0
+            sheet.cell(row=j, column=1, value=j - 1)
+            sheet.cell(row=j, column=2, value=r.workstream.value)
+            sheet.cell(row=j, column=3, value=r.audit_field)
+            sheet.cell(row=j, column=4, value=r.question)
+            sheet.cell(row=j, column=5, value=r.priority)
+            sheet.cell(row=j, column=6, value=r.status.value.replace('_', ' ').title())
+            sheet.cell(row=j, column=7, value=doc_count)
+
+    # DD Test Results sheet
+    tests = (await db.execute(
+        select(DDTestResult).where(DDTestResult.project_id == project_id).order_by(DDTestResult.created_at.desc())
+    )).scalars().all()
+    if tests:
+        ts = wb.create_sheet(title='DD Tests')
+        test_headers = ['Test Name', 'Workstream', 'Status', 'Score', 'Findings Count', 'Date']
+        for i, h in enumerate(test_headers, 1):
+            cell = ts.cell(row=1, column=i, value=h)
+            cell.fill = header_fill
+            cell.font = header_font
+        for j, t in enumerate(tests, 2):
+            ts.cell(row=j, column=1, value=t.test_name)
+            ts.cell(row=j, column=2, value=t.workstream.value)
+            ts.cell(row=j, column=3, value=t.status)
+            ts.cell(row=j, column=4, value=t.score)
+            ts.cell(row=j, column=5, value=len(t.findings or []))
+            ts.cell(row=j, column=6, value=t.created_at.strftime('%Y-%m-%d %H:%M'))
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    from fastapi.responses import StreamingResponse
+    filename = f'abyss-{project.name.replace(" ", "-").lower()}-export.xlsx'
+    return StreamingResponse(buf, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                             headers={'Content-Disposition': f'attachment; filename="{filename}"'})
+
+
+# ══════════════════════════════════════════════════════
+# AUDIT TRAIL
+# ══════════════════════════════════════════════════════
+
+@app.middleware("http")
+async def audit_trail_middleware(request: Request, call_next):
+    """Log all API access for audit trail."""
+    response = await call_next(request)
+    # Only log mutating actions and document access
+    if request.method in ("POST", "PUT", "DELETE") or "/documents/" in str(request.url):
+        try:
+            from sqlalchemy import text as sql_text
+            token = request.headers.get("authorization", "").replace("Bearer ", "")
+            if token:
+                payload = decode_token(token)
+                if payload:
+                    user_id = payload.get("sub")
+                    # Extract project_id from URL if present
+                    path = str(request.url.path)
+                    project_id = None
+                    parts = path.split("/")
+                    for i, p in enumerate(parts):
+                        if p in ("projects", "documents", "requests", "folders", "dd-test", "dd-tests", "audit", "export") and i + 1 < len(parts):
+                            candidate = parts[i + 1]
+                            if len(candidate) > 10:  # UUID-like
+                                project_id = candidate
+                                break
+
+                    async with SessionLocal() as db:
+                        await db.execute(sql_text(
+                            "INSERT INTO audit_logs (id, user_id, project_id, action, resource_type, resource_id, ip_address, created_at) "
+                            "VALUES (gen_random_uuid(), :uid, :pid, :action, :rtype, :rid, :ip, NOW())"
+                        ), {
+                            "uid": user_id, "pid": project_id,
+                            "action": f"{request.method} {path}",
+                            "rtype": parts[2] if len(parts) > 2 else None,
+                            "rid": parts[3] if len(parts) > 3 else None,
+                            "ip": request.client.host if request.client else None,
+                        })
+                        await db.commit()
+        except Exception:
+            pass  # Don't block requests if logging fails
+    return response
+
+
+@app.get("/api/audit-trail/{project_id}")
+async def get_audit_trail(project_id: str, limit: int = 50, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get audit trail for a project."""
+    result = await db.execute(
+        select(AuditLog, User.full_name, User.email)
+        .outerjoin(User, AuditLog.user_id == User.id)
+        .where(AuditLog.project_id == project_id)
+        .order_by(AuditLog.created_at.desc())
+        .limit(limit)
+    )
+    logs = result.all()
+    return [
+        {
+            "id": str(l.AuditLog.id),
+            "user_name": l.full_name or "Unknown",
+            "user_email": l.email or "",
+            "action": l.AuditLog.action,
+            "resource_type": l.AuditLog.resource_type,
+            "ip_address": l.AuditLog.ip_address,
+            "created_at": l.AuditLog.created_at.isoformat(),
+        }
+        for l in logs
+    ]
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "version": "2.0.0"}
