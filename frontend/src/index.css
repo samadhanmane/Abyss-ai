@@ -736,6 +736,12 @@ body:has(button:hover, a:hover, [role=button]:hover) #cursor-ring {
   .overflow-x-auto { -ms-overflow-style: none; scrollbar-width: none; }
 }
 
+/* Google Sign-In button container — hide white iframe bg in dark mode */
+iframe[src*="accounts.google.com"] {
+  border-radius: 999px !important;
+  color-scheme: auto;
+}
+
 /* Safe area padding for notched phones */
 @supports (padding: env(safe-area-inset-bottom)) {
   .pb-safe { padding-bottom: env(safe-area-inset-bottom); }

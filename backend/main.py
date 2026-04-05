@@ -333,10 +333,7 @@ async def update_perspective(perspective: str = Body(embed=False), user: User = 
 
 @app.post("/api/projects")
 async def create_project(req: ProjectCreate, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    import secrets
-    buy_code = "BUY-" + secrets.token_urlsafe(5)[:6].upper()
-    sell_code = "SELL-" + secrets.token_urlsafe(5)[:6].upper()
-    project = Project(**req.model_dump(), owner_id=user.id, buy_invite_code=buy_code, sell_invite_code=sell_code)
+    project = Project(**req.model_dump(), owner_id=user.id)
     db.add(project)
     await db.flush()
     await db.refresh(project)
@@ -344,7 +341,7 @@ async def create_project(req: ProjectCreate, user: User = Depends(get_current_us
     member = ProjectMember(project_id=project.id, user_id=user.id, role=UserRole.ADMIN)
     db.add(member)
     await db.flush()
-    return {"id": str(project.id), "name": project.name, "buy_invite_code": buy_code, "sell_invite_code": sell_code}
+    return {"id": str(project.id), "name": project.name}
 
 @app.get("/api/projects")
 async def list_projects(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -368,8 +365,6 @@ async def list_projects(user: User = Depends(get_current_user), db: AsyncSession
         out.append({
             "id": str(p.id), "name": p.name, "company_name": p.company_name,
             "industry": p.industry, "deal_type": p.deal_type,
-            "buy_invite_code": p.buy_invite_code if p.owner_id == user.id else None,
-            "sell_invite_code": p.sell_invite_code if p.owner_id == user.id else None,
             "my_role": mem.value if mem else ("admin" if p.owner_id == user.id else None),
             "created_at": p.created_at.isoformat(),
         })
