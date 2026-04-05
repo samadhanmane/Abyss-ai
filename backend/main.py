@@ -4373,100 +4373,132 @@ async def audit_trail_middleware(request: Request, call_next):
 
     path = str(request.url.path)
 
-    # Only track actual actions (POST/PUT/DELETE), not page visits
-    skip = request.method not in ("POST", "PUT", "DELETE")
-    # Also skip: health checks, static files, audit-trail reads
-    if path in ("/health", "/") or path.startswith("/assets") or "/audit-trail/" in path:
-        skip = True
-    # Skip auth actions that aren't meaningful for project activity
-    if any(k in path for k in ["/auth/me", "/auth/role", "/auth/perspective", "/invites/pending"]):
-        skip = True
+    # Skip: health, static, OPTIONS, audit-trail reads, auth reads
+    if path in ("/health", "/") or path.startswith("/assets") or request.method == "OPTIONS":
+        return response
+    if "/audit-trail/" in path:
+        return response
 
-    if not skip:
-        try:
-            from sqlalchemy import text as sql_text
-            token = request.headers.get("authorization", "").replace("Bearer ", "")
-            user_id = None
-            if token:
-                payload = decode_token(token)
-                if payload:
-                    user_id = payload.get("sub")
+    # Track POST/PUT/DELETE always. Track specific GETs that represent real actions.
+    trackable_gets = ["/audit/project/", "/export/", "/dd-test"]
+    is_meaningful_get = request.method == "GET" and any(k in path for k in trackable_gets) and "/latest" not in path and "/history" not in path
+    if request.method not in ("POST", "PUT", "DELETE") and not is_meaningful_get:
+        return response
 
-            # Extract project_id from any position in URL
-            parts = path.split("/")
-            project_id = None
-            for part in parts:
-                if len(part) == 36 and part.count("-") == 4:  # UUID format
-                    project_id = part
-                    break
+    # Skip noise
+    if any(k in path for k in ["/auth/me", "/auth/role", "/invites/pending", "/planning/sessions",
+                                "/finance/datasets", "/finance/variance", "/finance/metrics",
+                                "/knowledge/standards", "/knowledge/insights", "/self-improvement"]):
+        return response
 
-            # Build human-readable action — strip UUIDs from path for matching
-            clean_parts = [p for p in parts if not (len(p) == 36 and p.count("-") == 4)]
-            clean_path = "/".join(clean_parts)
+    try:
+        from sqlalchemy import text as sql_text
+        token = request.headers.get("authorization", "").replace("Bearer ", "")
+        user_id = None
+        if token:
+            payload = decode_token(token)
+            if payload:
+                user_id = payload.get("sub")
 
-            action_map = {
-                "POST /api/auth/register": "Registered account",
-                "POST /api/auth/login": "Logged in",
-                "POST /api/auth/google": "Google sign-in",
-                "POST /api/projects": "Created project",
-                "POST /api/invites/send": "Sent invitation",
-                "POST /api/documents/upload": "Uploaded document",
-                "POST /api/documents/upload-url": "Uploaded from URL",
-                "POST /api/queries": "Submitted query",
-                "POST /api/requests": "Created request item",
-                "POST /api/requests/import": "Imported request list",
-                "POST /api/folders": "Created folder",
-                "POST /api/planning/chat": "Planning dialog",
-                "POST /api/fmp/import": "Imported financial data",
-                "POST /api/finance/upload": "Uploaded accounting data",
-                "POST /api/knowledge/seed": "Seeded knowledge base",
-                "POST /api/knowledge/generate-insights": "Generated insights",
-                "POST /api/invites/accept": "Accepted invitation",
-                "POST /api/invites/decline": "Declined invitation",
-                "POST /api/dd-tests/run": "Ran DD test",
-                "POST /api/dd-tests/routines": "Created test routine",
-                "PUT /api/auth/perspective": "Changed perspective",
-                "PUT /api/projects/vdr-settings": "Updated VDR settings",
-            }
+        # Extract project_id from any UUID in URL
+        parts = path.split("/")
+        project_id = None
+        for part in parts:
+            if len(part) == 36 and part.count("-") == 4:
+                project_id = part
+                break
 
-            action = action_map.get(f"{request.method} {clean_path}", None)
+        # Build clean path (UUIDs removed) for action matching
+        clean_parts = [p for p in parts if not (len(p) == 36 and p.count("-") == 4)]
+        clean_path = "/".join(clean_parts)
 
-            # Resource type for labeling
-            resource_name_map = {
+        # ── Comprehensive action map ──
+        action = None
+
+        # Try exact match first
+        exact_map = {
+            "POST /api/auth/register": "Registered account",
+            "POST /api/auth/login": "Logged in",
+            "POST /api/auth/google": "Google sign-in",
+            "POST /api/projects": "Created project",
+            "POST /api/invites/send": "Sent invitation",
+            "POST /api/documents/upload": "Uploaded document",
+            "POST /api/queries": "Submitted query",
+            "POST /api/requests": "Created request item",
+            "POST /api/requests/import": "Imported request list",
+            "POST /api/folders": "Created folder",
+            "POST /api/planning/chat": "Planning dialog",
+            "POST /api/finance/upload": "Uploaded accounting data",
+            "POST /api/knowledge/generate-insights": "Generated cross-project insights",
+            "POST /api/test-routines": "Created custom test routine",
+            "PUT /api/auth/perspective": "Changed perspective",
+        }
+        action = exact_map.get(f"{request.method} {clean_path}")
+
+        # Try partial/pattern matching
+        if not action:
+            if "/dd-test/" in path and request.method == "POST":
+                action = "Ran DD field test"
+            elif "/test-routines/" in path and "/run" in path and request.method == "POST":
+                action = "Ran custom test routine"
+            elif "/invites/" in path and "/accept" in path:
+                action = "Accepted invitation"
+            elif "/invites/" in path and "/decline" in path:
+                action = "Declined invitation"
+            elif "/audit/project/" in path and request.method == "GET" and "/latest" not in path and "/history" not in path:
+                action = "Ran completeness audit"
+            elif "/export/" in path and "docx" in path:
+                action = "Exported DOCX report"
+            elif "/export/" in path and "xlsx" in path:
+                action = "Exported XLSX data"
+            elif "/vdr-settings" in path and request.method == "PUT":
+                action = "Updated VDR security settings"
+            elif "/documents/" in path and "/process" in path:
+                action = "Processed document"
+            elif "/documents/" in path and "/reprocess" in path:
+                action = "Reprocessed failed documents"
+
+        # Fallback: derive from method + resource
+        if not action:
+            resource_labels = {
                 "documents": "document", "projects": "project", "folders": "folder",
                 "requests": "request item", "queries": "query", "conversations": "conversation",
-                "dd-tests": "DD test", "routines": "test routine", "invites": "invitation",
-                "finance": "financial data", "knowledge": "knowledge entry", "team": "team member",
+                "dd-tests": "DD test", "dd-test": "DD test", "test-routines": "test routine",
+                "invites": "invitation", "finance": "financial data", "knowledge": "knowledge entry",
+                "team": "team member",
             }
+            resource = "item"
+            for p in clean_parts:
+                if p in resource_labels:
+                    resource = resource_labels[p]
+                    break
 
-            if not action:
-                resource_type_name = next((resource_name_map[p] for p in clean_parts if p in resource_name_map), "item")
-                if request.method == "DELETE":
-                    action = f"Deleted {resource_type_name}"
-                elif request.method == "PUT":
-                    action = f"Updated {resource_type_name}"
-                elif request.method == "POST":
-                    action = f"Created {resource_type_name}"
-                else:
-                    action = f"{request.method} {resource_type_name}"
+            if request.method == "DELETE":
+                action = f"Deleted {resource}"
+            elif request.method == "PUT":
+                action = f"Updated {resource}"
+            elif request.method == "POST":
+                action = f"Created {resource}"
+            else:
+                action = f"Accessed {resource}"
 
-            resource_type = next((p for p in clean_parts if p in resource_name_map), clean_parts[2] if len(clean_parts) > 2 else None)
+        resource_type = clean_parts[2] if len(clean_parts) > 2 else None
 
-            if user_id:
-                async with SessionLocal() as db:
-                    await db.execute(sql_text(
-                        "INSERT INTO audit_logs (id, user_id, project_id, action, resource_type, resource_id, ip_address, created_at) "
-                        "VALUES (gen_random_uuid(), :uid, :pid, :action, :rtype, :rid, :ip, NOW())"
-                    ), {
-                        "uid": user_id, "pid": project_id,
-                        "action": action,
-                        "rtype": resource_type,
-                        "rid": parts[-1] if len(parts) > 3 else None,
-                        "ip": request.client.host if request.client else None,
-                    })
-                    await db.commit()
-        except Exception as e:
-            logger.warning(f"Audit trail log failed: {e}")
+        if user_id:
+            async with SessionLocal() as db:
+                await db.execute(sql_text(
+                    "INSERT INTO audit_logs (id, user_id, project_id, action, resource_type, resource_id, ip_address, created_at) "
+                    "VALUES (gen_random_uuid(), :uid, :pid, :action, :rtype, :rid, :ip, NOW())"
+                ), {
+                    "uid": user_id, "pid": project_id,
+                    "action": action,
+                    "rtype": resource_type,
+                    "rid": parts[-1] if len(parts) > 3 else None,
+                    "ip": request.client.host if request.client else None,
+                })
+                await db.commit()
+    except Exception as e:
+        logger.warning(f"Audit trail log failed: {e}")
     return response
 
 
