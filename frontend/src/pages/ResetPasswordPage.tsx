@@ -36,8 +36,8 @@ export default function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4">
-        <div className="glass rounded-2xl p-8 max-w-[400px] w-full text-center" style={{ border: '1px solid var(--glass-border)' }}>
+      <div className="min-h-screen flex items-center justify-center px-4" style={{ position: 'relative', zIndex: 1 }}>
+        <div className="glass-deep rounded-2xl p-8 max-w-[400px] w-full text-center" style={{ border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-xl)' }}>
           <AbyssLogo size="md" />
           <h2 className="text-[18px] font-display font-semibold mt-6 mb-2" style={{ color: 'var(--text-bright)' }}>Invalid Link</h2>
           <p className="text-[13px] mb-4" style={{ color: '#ff6b6b' }}>Missing reset token. Please request a new reset link.</p>
@@ -49,8 +49,8 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4">
-      <div className="glass rounded-2xl p-8 max-w-[400px] w-full" style={{ border: '1px solid var(--glass-border)' }}>
+    <div className="min-h-screen flex flex-col items-center justify-center px-4" style={{ position: 'relative', zIndex: 1 }}>
+      <div className="glass-deep rounded-2xl p-8 max-w-[400px] w-full" style={{ border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-xl)' }}>
         <div className="flex justify-center mb-6">
           <AbyssLogo size="md" />
         </div>

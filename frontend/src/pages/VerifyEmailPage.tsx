@@ -22,9 +22,9 @@ export default function VerifyEmailPage() {
   }, [token]);
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4">
-      <div className="glass rounded-2xl p-8 max-w-[400px] w-full text-center"
-        style={{ border: '1px solid var(--glass-border)' }}>
+    <div className="min-h-screen flex flex-col items-center justify-center px-4" style={{ position: 'relative', zIndex: 1 }}>
+      <div className="glass-deep rounded-2xl p-8 max-w-[400px] w-full text-center"
+        style={{ border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-xl)' }}>
         <div className="flex justify-center mb-6">
           <AbyssLogo size="md" />
         </div>
