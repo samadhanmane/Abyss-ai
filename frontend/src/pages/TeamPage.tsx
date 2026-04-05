@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiGetTeam, apiRemoveTeamMember, apiSendInvite, apiGetProjectInvites, type TeamMember, type ProjectInvite } from '@/api/client';
+import { apiGetTeam, apiRemoveTeamMember, apiSendInvite, apiGetProjectInvites, apiGetAuditTrail, type TeamMember, type ProjectInvite, type AuditLogEntry } from '@/api/client';
 import { useAnalysisStore } from '@/store/analysisStore';
 
 const ROLE_LABEL: Record<string, { label: string; color: string }> = {
@@ -30,6 +30,7 @@ export default function TeamPage() {
   const project = useAnalysisStore(s => s.currentProject);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [invites, setInvites] = useState<ProjectInvite[]>([]);
+  const [activity, setActivity] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [showInvite, setShowInvite] = useState(false);
   const [invEmail, setInvEmail] = useState('');
@@ -43,6 +44,7 @@ export default function TeamPage() {
     Promise.all([
       apiGetTeam(project.id).then(setMembers),
       apiGetProjectInvites(project.id).then(setInvites).catch(() => {}),
+      apiGetAuditTrail(project.id, 20).then(setActivity).catch(() => {}),
     ]).finally(() => setLoading(false));
   }, [project?.id]);
 
@@ -219,6 +221,68 @@ export default function TeamPage() {
           )}
         </div>
       )}
+
+      {/* Team Activity Feed */}
+      {activity.length > 0 && (
+        <div className="mt-8">
+          <div className="flex items-center gap-3 mb-3">
+            <hr className="flex-1 border-none h-px" style={{ background: 'linear-gradient(90deg,transparent,rgba(0,180,216,0.20),transparent)' }} />
+            <span className="text-[10px] uppercase tracking-[0.12em] shrink-0" style={{ color: 'var(--text-abyss)' }}>Team Activity</span>
+            <hr className="flex-1 border-none h-px" style={{ background: 'linear-gradient(90deg,transparent,rgba(0,180,216,0.20),transparent)' }} />
+          </div>
+          <div className="space-y-1">
+            {activity.map(log => {
+              const initials = log.user_name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+              const time = formatTimeAgo(log.created_at);
+              const actionIcon = getActionIcon(log.action);
+              return (
+                <div key={log.id} className="flex items-start gap-3 rounded-xl px-4 py-2.5 hover:bg-[rgba(0,180,216,0.03)] transition-colors">
+                  <div className="w-7 h-7 rounded-full flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5"
+                    style={{ background: 'rgba(0,180,216,0.10)', color: 'var(--glow)' }}>
+                    {initials}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[12px]" style={{ color: 'var(--text-mid)' }}>
+                      <span style={{ color: 'var(--text-bright)', fontWeight: 500 }}>{log.user_name}</span>
+                      {' '}{log.action.toLowerCase()}
+                    </p>
+                    <p className="text-[10px] mt-0.5" style={{ color: 'var(--text-abyss)' }}>{time}</p>
+                  </div>
+                  <span className="text-[14px] shrink-0 mt-1" style={{ opacity: 0.5 }}>{actionIcon}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function formatTimeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function getActionIcon(action: string): string {
+  const a = action.toLowerCase();
+  if (a.includes('upload')) return '📄';
+  if (a.includes('query') || a.includes('submitted')) return '💬';
+  if (a.includes('audit') || a.includes('dd test') || a.includes('ran')) return '🔍';
+  if (a.includes('planning')) return '📋';
+  if (a.includes('created project')) return '🆕';
+  if (a.includes('joined')) return '👤';
+  if (a.includes('export')) return '📥';
+  if (a.includes('request') || a.includes('import')) return '📝';
+  if (a.includes('deleted')) return '🗑️';
+  if (a.includes('folder')) return '📁';
+  if (a.includes('viewed')) return '👁️';
+  return '•';
 }
