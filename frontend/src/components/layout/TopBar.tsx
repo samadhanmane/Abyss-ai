@@ -30,11 +30,8 @@ export default function TopBar({ className = '', chatRef, onMenuToggle }: Props)
   const toggleTheme = useCallback(() => {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
-    if (next === 'light') {
-      document.documentElement.setAttribute('data-theme', 'light');
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-    }
+    document.documentElement.setAttribute('data-theme', next);
+    document.documentElement.style.colorScheme = next;
     localStorage.setItem('aidd_theme', next);
   }, [theme]);
 

@@ -1,12 +1,34 @@
-import { memo } from 'react';
+import { memo, useState, useEffect } from 'react';
 import { DepthGradient } from './DepthGradient';
 import { SurfaceGlow } from './SurfaceGlow';
 import { GodRays } from './GodRays';
-import { OceanParticles } from './OceanParticles';
 import LightRays from './LightRays';
 import Particles from './Particles';
+import SunnyOceanBackground from './SunnyOceanBackground';
+
+function useIsLightTheme() {
+  const [isLight, setIsLight] = useState(() =>
+    document.documentElement.getAttribute('data-theme') === 'light'
+  );
+
+  useEffect(() => {
+    const obs = new MutationObserver(() => {
+      setIsLight(document.documentElement.getAttribute('data-theme') === 'light');
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => obs.disconnect();
+  }, []);
+
+  return isLight;
+}
 
 const OceanBackground = memo(function OceanBackground() {
+  const isLight = useIsLightTheme();
+
+  if (isLight) {
+    return <SunnyOceanBackground />;
+  }
+
   return (
     <div
       className="fixed inset-0 z-0 pointer-events-none overflow-hidden ocean-fx"
@@ -17,7 +39,6 @@ const OceanBackground = memo(function OceanBackground() {
       <SurfaceGlow />
       <LightRays />
       <GodRays />
-      <OceanParticles />
       <Particles />
 
       {/* Layer 6: Depth vignette */}
@@ -34,7 +55,7 @@ const OceanBackground = memo(function OceanBackground() {
         }}
       />
 
-      {/* Layer 7: Subtle side falloff without hard left-right split */}
+      {/* Layer 7: Subtle side falloff */}
       <div
         style={{
           position: 'absolute',
@@ -76,4 +97,3 @@ const OceanBackground = memo(function OceanBackground() {
 });
 
 export default OceanBackground;
-

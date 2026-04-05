@@ -71,8 +71,9 @@ function AppInner() {
 
   useEffect(() => {
     loadUser();
-    const saved = localStorage.getItem('aidd_theme');
-    if (saved === 'light') document.documentElement.setAttribute('data-theme', 'light');
+    const saved = localStorage.getItem('aidd_theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', saved);
+    document.documentElement.style.colorScheme = saved;
   }, []);
 
   return (
