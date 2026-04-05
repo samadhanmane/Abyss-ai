@@ -1189,7 +1189,8 @@ Return ONLY valid JSON array:
     missing = sum(1 for x in items_out if x["audit_status"] == "missing")
     total = len(items_out)
 
-    return {
+    # Build full result
+    full_result = {
         "status": "complete",
         "items": items_out,
         "summary": {
@@ -1214,22 +1215,13 @@ Return ONLY valid JSON array:
     # Save audit result to DB for persistence
     audit_record = AuditResultModel(
         project_id=project_id,
-        result_data={
-            "status": "complete",
-            "items": items_out,
-            "summary": {
-                "total": total, "satisfied": satisfied, "partial": partial, "missing": missing,
-                "score": round(((satisfied + partial * 0.5) / max(total, 1)) * 100),
-            },
-            "documents_count": len(docs),
-            "requests_count": total,
-        },
+        result_data=full_result,
         run_by=user.id,
     )
     db.add(audit_record)
     await db.flush()
 
-    return audit_record.result_data
+    return full_result
 
 @app.get("/api/audit/project/{project_id}/latest")
 async def get_latest_audit(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
