@@ -161,10 +161,10 @@ select:focus {
   --text-primary:   #070b0f;
   --text-secondary: #152028;
   --text-muted:     #4a5f70;
-  --glass-bg:        rgba(255,255,255,0.88);
-  --glass-bg-2:      rgba(255,255,255,0.78);
-  --glass-border:    rgba(8, 45, 58, 0.14);
-  --glass-border-hi: rgba(8, 45, 58, 0.24);
+  --glass-bg:        rgba(255,255,255,0.45);
+  --glass-bg-2:      rgba(255,255,255,0.35);
+  --glass-border:    rgba(255, 255, 255, 0.50);
+  --glass-border-hi: rgba(255, 255, 255, 0.65);
   --shadow-deep: 0 4px 24px rgba(30,60,90,0.06);
   --shadow-glow: 0 0 24px rgba(10,126,164,0.06);
   --shadow-lift: 0 12px 40px rgba(30,60,90,0.08),
@@ -182,8 +182,8 @@ select:focus {
   --amber-20: rgba(180,110,20,0.12);
   --amber-40: rgba(180,110,20,0.24);
   --shadow-amber: 0 4px 16px rgba(180,110,20,0.08);
-  --input-surface-strong: rgba(255, 255, 255, 0.94);
-  --input-fill: rgba(255, 255, 255, 0.55);
+  --input-surface-strong: rgba(255, 255, 255, 0.60);
+  --input-fill: rgba(255, 255, 255, 0.35);
   --border-ui: rgba(12, 48, 62, 0.22);
   --bg-app: rgba(255, 255, 255, 0.16);
   --surface-hover: rgba(255, 255, 255, 0.42);
@@ -192,7 +192,7 @@ select:focus {
   --surface-press: rgba(255, 255, 255, 0.52);
   --nav-active-bg: rgba(255, 255, 255, 0.45);
   --nav-active-border: rgba(255, 255, 255, 0.58);
-  --panel-elevated: rgba(255, 255, 255, 0.92);
+  --panel-elevated: rgba(255, 255, 255, 0.55);
   --overlay-scrim: rgba(8, 42, 55, 0.34);
   --shadow-dropdown: 0 12px 40px rgba(10, 50, 65, 0.2);
   --shadow-drawer: 4px 0 28px rgba(10, 50, 65, 0.22);
@@ -389,19 +389,21 @@ body:has(button:hover, a:hover, [role=button]:hover) #cursor-ring {
 }
 
 [data-theme="light"] .glass-deep {
-  background: rgba(255, 255, 255, 0.93);
-  border: 1px solid rgba(8, 45, 58, 0.12);
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.60);
   box-shadow:
-    0 12px 40px rgba(20, 70, 90, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 8px 32px rgba(20, 70, 90, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.70);
 }
 
 [data-theme="light"] .glass {
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.40);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.50);
   box-shadow:
-    0 8px 32px rgba(8, 45, 58, 0.10),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    0 4px 24px rgba(20, 70, 90, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 /* Light theme: fix hardcoded dark input backgrounds */
@@ -423,7 +425,7 @@ body:has(button:hover, a:hover, [role=button]:hover) #cursor-ring {
 /* Light theme: override ALL hardcoded dark input/select/textarea backgrounds */
 [data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 [data-theme="light"] textarea {
-  background: rgba(255, 255, 255, 0.85) !important;
+  background: rgba(255, 255, 255, 0.50) !important;
   color: var(--text-primary) !important;
   border-color: var(--glass-border) !important;
 }
@@ -437,7 +439,7 @@ body:has(button:hover, a:hover, [role=button]:hover) #cursor-ring {
   color: var(--text-muted) !important;
 }
 [data-theme="light"] select {
-  background: rgba(255, 255, 255, 0.88) !important;
+  background: rgba(255, 255, 255, 0.50) !important;
   color: var(--text-primary) !important;
   border: 1px solid var(--glass-border) !important;
 }
