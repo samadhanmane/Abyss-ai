@@ -211,8 +211,8 @@ export default function NavSidebar({ mobileOpen, onClose }: Props) {
     <>
       {/* Desktop sidebar */}
       <aside
-        className="fixed left-0 top-0 h-full z-20 hidden lg:flex flex-col"
-        style={{ width: 220, background: 'var(--glass-bg)', borderRight: '1px solid var(--glass-border)' }}
+        className="fixed left-0 top-0 h-full z-20 hidden lg:flex flex-col glass"
+        style={{ width: 220, borderRight: '1px solid var(--glass-border)', borderRadius: 0 }}
       >
         {sidebarContent}
       </aside>
