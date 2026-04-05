@@ -32,7 +32,9 @@ export default function AuditPage() {
   // Load latest saved audit on mount
   useEffect(() => {
     if (!project) return;
-    apiGetLatestAudit(project.id).then(r => { if (r) setAuditResult(r); }).catch(() => {});
+    apiGetLatestAudit(project.id)
+      .then(r => { if (r && r.status === 'complete') setAuditResult(r); })
+      .catch(() => {});
   }, [project?.id]);
 
   // DD Tests state

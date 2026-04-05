@@ -1235,7 +1235,7 @@ async def get_latest_audit(project_id: str, user: User = Depends(get_current_use
     )
     row = result.first()
     if not row:
-        return None
+        return {"status": "no_data"}
     return {
         **row.AuditResultModel.result_data,
         "run_by": row.full_name or "Unknown",

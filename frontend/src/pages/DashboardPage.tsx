@@ -36,23 +36,24 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!currentProject) { navigate('/projects'); return; }
     setPageReady(false);
-    // If analysis result already cached, skip the LLM call — just load data
-    if (result) {
-      Promise.all([
-        useAnalysisStore.getState().loadStats(),
-        useAnalysisStore.getState().loadDocuments(),
-        useAnalysisStore.getState().loadConversations(),
-      ]).then(() => {
-        const state = useAnalysisStore.getState();
-        if (!state.currentConversation && state.conversations.length > 0) {
-          state.selectConversation(state.conversations[0]);
-        } else if (state.messages.length === 0) {
-          state.loadQueryHistory();
-        }
-      }).finally(() => setPageReady(true));
-    } else {
-      runAnalysis().finally(() => setPageReady(true));
-    }
+    // Always just load data — never auto-run LLM
+    const store = useAnalysisStore.getState();
+    Promise.all([
+      store.loadStats(),
+      store.loadDocuments(),
+      store.loadConversations(),
+    ]).then(async () => {
+      const s = useAnalysisStore.getState();
+      if (!s.currentConversation && s.conversations.length > 0) {
+        await s.selectConversation(s.conversations[0]);
+      } else if (s.messages.length === 0) {
+        await s.loadQueryHistory();
+      }
+      // Auto-run analysis only on first visit (no cached result)
+      if (!s.result) {
+        await runAnalysis();
+      }
+    }).finally(() => setPageReady(true));
   }, [currentProject?.id]);
 
   const handleRerun = async () => {
