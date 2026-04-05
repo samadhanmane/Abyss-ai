@@ -384,6 +384,89 @@ body:has(button:hover, a:hover, [role=button]:hover) #cursor-ring {
   box-shadow:
     0 12px 40px rgba(20, 70, 90, 0.12),
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+[data-theme="light"] .glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 8px 32px rgba(8, 45, 58, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Light theme: fix hardcoded dark input backgrounds */
+[data-theme="light"] input,
+[data-theme="light"] textarea,
+[data-theme="light"] select {
+  color: var(--text-primary) !important;
+}
+
+[data-theme="light"] input:-webkit-autofill,
+[data-theme="light"] input:-webkit-autofill:hover,
+[data-theme="light"] input:-webkit-autofill:focus,
+[data-theme="light"] textarea:-webkit-autofill {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0px 1000px rgba(255, 255, 255, 0.95) inset;
+  caret-color: var(--text-primary);
+}
+
+/* Light theme: override ALL hardcoded dark input/select/textarea backgrounds */
+[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+[data-theme="light"] textarea {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--glass-border) !important;
+}
+[data-theme="light"] input:focus,
+[data-theme="light"] textarea:focus {
+  border-color: rgba(20, 168, 204, 0.50) !important;
+  box-shadow: 0 0 0 3px rgba(20, 168, 204, 0.12) !important;
+}
+[data-theme="light"] input::placeholder,
+[data-theme="light"] textarea::placeholder {
+  color: var(--text-muted) !important;
+}
+[data-theme="light"] select {
+  background: rgba(255, 255, 255, 0.88) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--glass-border) !important;
+}
+[data-theme="light"] select option {
+  background: #ffffff;
+  color: var(--text-primary);
+}
+
+/* Light theme: skeleton */
+[data-theme="light"] .skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(10, 126, 164, 0.06) 0%,
+    rgba(10, 126, 164, 0.14) 45%,
+    rgba(10, 126, 164, 0.08) 100%
+  );
+}
+
+/* Light theme: scrollbar */
+[data-theme="light"] ::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.04);
+}
+[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(10, 126, 164, 0.22);
+}
+
+/* Light theme: glow text */
+[data-theme="light"] .glow-text {
+  text-shadow:
+    0 0 16px rgba(255, 255, 255, 0.55),
+    0 0 32px rgba(200, 235, 255, 0.35);
+}
+
+[data-theme="light"] .glass-deep {
+  background: rgba(255, 255, 255, 0.93);
+  border: 1px solid rgba(8, 45, 58, 0.12);
+  box-shadow:
+    0 12px 40px rgba(20, 70, 90, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
   color: var(--text-bright);
 }
 

@@ -23,51 +23,51 @@ export default function GoogleSignInButton() {
   const btnRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const initializedRef = useRef(false);
+  const gsiTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'outline' : 'filled_black';
 
   useEffect(() => {
-    const initGoogle = () => {
-      if (!window.google || !btnRef.current) return;
+    const setup = (): boolean => {
+      if (!window.google?.accounts?.id || !btnRef.current) return false;
+      const el = btnRef.current;
 
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: async (response: { credential: string }) => {
-          setLoading(true);
-          setError('');
-          try {
-            await googleLogin(response.credential);
-            const user = useAuthStore.getState().user;
-            navigate(user?.perspective ? '/projects' : '/role');
-          } catch (e) {
-            setError(e instanceof Error ? e.message : 'Google sign-in failed');
-          } finally {
-            setLoading(false);
-          }
-        },
-      });
+      if (!initializedRef.current) {
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: async (response: { credential: string }) => {
+            setLoading(true);
+            setError('');
+            try {
+              await googleLogin(response.credential);
+              const user = useAuthStore.getState().user;
+              navigate(user?.perspective ? '/projects' : '/role');
+            } catch (e) {
+              setError(e instanceof Error ? e.message : 'Google sign-in failed');
+            } finally {
+              setLoading(false);
+            }
+          },
+        });
+        initializedRef.current = true;
+      }
 
-      window.google.accounts.id.renderButton(btnRef.current, {
+      el.innerHTML = '';
+      const w = el.offsetWidth;
+      window.google.accounts.id.renderButton(el, {
         type: 'standard',
-        theme: 'filled_black',
+        theme: gsiTheme,
         size: 'large',
-        width: btnRef.current.offsetWidth,
+        width: w > 0 ? w : 400,
         text: 'continue_with',
         shape: 'pill',
       });
+      return true;
     };
 
-    // GSI script might not be loaded yet
-    if (window.google) {
-      initGoogle();
-    } else {
-      const interval = setInterval(() => {
-        if (window.google) {
-          clearInterval(interval);
-          initGoogle();
-        }
-      }, 100);
-      return () => clearInterval(interval);
-    }
-  }, [googleLogin, navigate]);
+    if (setup()) return;
+    const id = setInterval(() => { if (setup()) clearInterval(id); }, 100);
+    return () => clearInterval(id);
+  }, [googleLogin, navigate, gsiTheme]);
 
   return (
     <div>
