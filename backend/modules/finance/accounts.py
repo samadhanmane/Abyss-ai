@@ -114,7 +114,29 @@ def detect_chart_type(account_numbers: list[str]) -> str:
 
 
 def map_account(account_number: str, chart_type: str) -> str:
-    """Map an account number to a category."""
+    """Map an account number to a category. Tries 4-char prefix, then 3-char, then 2-char."""
     chart = SKR03 if chart_type == "skr03" else SKR04 if chart_type == "skr04" else {}
-    prefix = account_number[:4] if len(account_number) >= 4 else account_number
-    return chart.get(prefix, "other")
+    # Clean: remove dots, spaces, leading zeros for matching
+    clean = account_number.replace(".", "").replace(" ", "").strip()
+    if not clean or not clean[0].isdigit():
+        return "other"
+
+    # Try exact 4-char match first
+    if len(clean) >= 4 and clean[:4] in chart:
+        return chart[clean[:4]]
+    # Try 3-char prefix (e.g. "800" matches revenue range 8000-8999)
+    if len(clean) >= 3:
+        prefix3 = clean[:3] + "0"
+        if prefix3 in chart:
+            return chart[prefix3]
+    # Try 2-char prefix for broad category (e.g. "80" → 8000 → revenue)
+    if len(clean) >= 2:
+        prefix2 = clean[:2] + "00"
+        if prefix2 in chart:
+            return chart[prefix2]
+    # Try 1-char for top-level (e.g. "8" → 8000 → revenue in SKR03)
+    if len(clean) >= 1:
+        prefix1 = clean[0] + "000"
+        if prefix1 in chart:
+            return chart[prefix1]
+    return "other"

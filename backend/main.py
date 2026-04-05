@@ -3199,6 +3199,7 @@ async def upload_financial_data(
 ):
     """Upload accounting data (Excel/CSV). Auto-detects SKR03/SKR04 and maps accounts."""
     import pandas as pd
+    import re as _re
     from backend.modules.finance.accounts import detect_chart_type, map_account
 
     content = await file.read()
@@ -3221,38 +3222,97 @@ async def upload_financial_data(
     # Normalize column names
     df.columns = [str(c).strip().lower() for c in df.columns]
 
-    # Try to identify columns
-    account_col = next((c for c in df.columns if any(k in c for k in ["konto", "account", "acct", "kontonr"])), None)
-    name_col = next((c for c in df.columns if any(k in c for k in ["bezeichnung", "name", "description", "text"])), None)
-
-    # Detect period columns (month columns like "2024-01", "Jan 2024", or just numbers)
+    # ── Step 1: Identify column roles ──
+    account_col = None
+    name_col = None
     period_cols = []
+    skip_cols = set()
+
+    # Find account number column
     for c in df.columns:
-        if c in (account_col, name_col):
+        cl = c.lower()
+        if any(k in cl for k in ["konto", "account", "acct", "kontonr", "kto"]):
+            account_col = c
+            skip_cols.add(c)
+            break
+
+    # Find account name/description column
+    for c in df.columns:
+        if c in skip_cols:
             continue
-        # Check if column looks like a period or has numeric data
-        if any(k in c for k in ["20", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]):
-            period_cols.append(c)
-        elif df[c].dtype in ('float64', 'int64', 'float32', 'int32'):
-            period_cols.append(c)
+        cl = c.lower()
+        if any(k in cl for k in ["bezeichnung", "name", "description", "text", "label", "beschreibung"]):
+            name_col = c
+            skip_cols.add(c)
+            break
 
-    if not period_cols:
-        raise HTTPException(400, "Could not detect period/amount columns. Ensure your file has date or numeric columns.")
-
+    # If no name column found, use first text column
     if not name_col:
-        # Use first text column as name
         for c in df.columns:
-            if c not in period_cols and c != account_col and df[c].dtype == 'object':
+            if c not in skip_cols and df[c].dtype == 'object':
                 name_col = c
+                skip_cols.add(c)
                 break
 
-    # Detect chart type from account numbers
+    # Find period columns — ONLY columns whose names look like dates/periods
+    # NOT just any numeric column (that catches totals, IDs, etc.)
+    date_patterns = [
+        r'^\d{4}[-/]\d{2}$',        # 2024-01, 2024/01
+        r'^\d{4}$',                   # 2024
+        r'^\d{4}[-/]q[1-4]$',        # 2024-Q1
+        r'^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)',  # Jan 2024
+        r'^(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)',  # German
+        r'^\d{2}[-/]\d{4}$',         # 01/2024
+        r'^q[1-4][-/ ]\d{4}$',       # Q1 2024
+    ]
+
+    for c in df.columns:
+        if c in skip_cols:
+            continue
+        cl = c.lower().strip()
+        # Skip columns that are clearly not periods
+        if any(k in cl for k in ["total", "summe", "gesamt", "saldo", "balance", "diff", "nr", "id", "type", "typ"]):
+            skip_cols.add(c)
+            continue
+        # Check if column name matches a date pattern
+        if any(_re.match(p, cl) for p in date_patterns):
+            period_cols.append(c)
+            continue
+        # Check for year-like columns (e.g. "2023", "2024")
+        if cl.isdigit() and 2000 <= int(cl) <= 2040:
+            period_cols.append(c)
+            continue
+
+    # If no period columns found by name, try columns with "20" in name (year-like)
+    if not period_cols:
+        for c in df.columns:
+            if c in skip_cols:
+                continue
+            if "20" in c and df[c].dtype in ('float64', 'int64', 'float32', 'int32'):
+                period_cols.append(c)
+
+    # Last resort: if still none, use numeric columns that aren't the account column
+    if not period_cols:
+        for c in df.columns:
+            if c in skip_cols:
+                continue
+            if df[c].dtype in ('float64', 'int64', 'float32', 'int32'):
+                # Skip if values look like account numbers (small integers, all unique)
+                vals = df[c].dropna()
+                if len(vals) > 0 and vals.nunique() == len(vals) and vals.max() < 100000:
+                    continue
+                period_cols.append(c)
+
+    if not period_cols:
+        raise HTTPException(400, "Could not detect period/amount columns. Name your columns with dates like '2024-01', '2024', 'Jan 2024', etc.")
+
+    # ── Step 2: Detect chart type ──
     account_numbers = []
     if account_col:
-        account_numbers = [str(v).strip() for v in df[account_col].dropna().astype(str)]
+        account_numbers = [str(v).strip().split('.')[0] for v in df[account_col].dropna().astype(str) if str(v).strip() not in ('nan', '')]
     chart_type = detect_chart_type(account_numbers) if account_numbers else "custom"
 
-    # Create dataset record
+    # ── Step 3: Create dataset ──
     dataset = FinancialDataset(
         project_id=project_id,
         filename=filename,
@@ -3265,20 +3325,43 @@ async def upload_financial_data(
     await db.flush()
     await db.refresh(dataset)
 
-    # Parse entries
+    # ── Step 4: Parse entries ──
     entries_created = 0
     periods_seen = set()
     for _, row in df.iterrows():
-        acct_num = str(row.get(account_col, "")).strip() if account_col else ""
+        acct_num = str(row.get(account_col, "")).strip().split('.')[0] if account_col else ""
         acct_name = str(row.get(name_col, acct_num)).strip() if name_col else acct_num
-        if not acct_name or acct_name == "nan":
+        if not acct_name or acct_name == "nan" or acct_name == "":
             continue
 
-        category = map_account(acct_num, chart_type) if acct_num and acct_num != "nan" else "other"
+        category = map_account(acct_num, chart_type) if acct_num and acct_num not in ("nan", "") else "other"
+
+        # If account number-based mapping failed, try name-based categorization
+        if category == "other" and acct_name:
+            name_lower = acct_name.lower()
+            if any(k in name_lower for k in ["umsatz", "erlös", "revenue", "sales", "ertrag"]):
+                category = "revenue"
+            elif any(k in name_lower for k in ["material", "wareneinsatz", "cogs", "cost of"]):
+                category = "cogs"
+            elif any(k in name_lower for k in ["personal", "gehalt", "lohn", "salary", "personnel", "sozial"]):
+                category = "personnel"
+            elif any(k in name_lower for k in ["abschreibung", "depreciation", "amortis"]):
+                category = "depreciation"
+            elif any(k in name_lower for k in ["miete", "rent", "pacht"]):
+                category = "rent"
+            elif any(k in name_lower for k in ["zins", "interest", "finanz"]):
+                category = "interest"
+            elif any(k in name_lower for k in ["steuer", "tax"]):
+                category = "tax"
 
         for pc in period_cols:
             try:
-                amount = float(row[pc]) if pd.notna(row[pc]) else 0.0
+                val = row[pc]
+                if pd.isna(val):
+                    continue
+                amount = float(val)
+                if amount == 0:
+                    continue
             except (ValueError, TypeError):
                 continue
             period_label = str(pc).strip()
