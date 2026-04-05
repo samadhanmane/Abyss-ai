@@ -3612,10 +3612,13 @@ async def audit_trail_middleware(request: Request, call_next):
 
     path = str(request.url.path)
 
-    # Skip: health checks, static files, OPTIONS preflight, audit-trail reads (avoid recursion)
-    skip = path in ("/health", "/") or path.startswith("/assets") or request.method == "OPTIONS" or "/audit-trail/" in path
-    # Skip: GET requests to non-sensitive endpoints
-    if request.method == "GET" and not any(k in path for k in ["/documents/", "/export/", "/dd-test", "/analysis/", "/audit/project/"]):
+    # Only track actual actions (POST/PUT/DELETE), not page visits
+    skip = request.method not in ("POST", "PUT", "DELETE")
+    # Also skip: health checks, static files, audit-trail reads
+    if path in ("/health", "/") or path.startswith("/assets") or "/audit-trail/" in path:
+        skip = True
+    # Skip auth actions that aren't meaningful for project activity
+    if any(k in path for k in ["/auth/me", "/auth/role", "/auth/perspective", "/invites/pending"]):
         skip = True
 
     if not skip:
@@ -3662,19 +3665,6 @@ async def audit_trail_middleware(request: Request, call_next):
             elif request.method == "PUT":
                 resource = parts[3] if len(parts) > 3 else "item"
                 action = f"Updated {resource}"
-
-            # For GET exports/views
-            if request.method == "GET" and "/export/" in path:
-                fmt = parts[-1] if parts else "file"
-                action = f"Exported {fmt.upper()}"
-            elif request.method == "GET" and "/documents/" in path and "/content" in path:
-                action = "Viewed document"
-            elif request.method == "GET" and "/analysis/" in path:
-                action = f"Ran {parts[-1]} analysis"
-            elif request.method == "GET" and "/audit/project/" in path:
-                action = "Ran audit check"
-            elif request.method == "GET" and "/dd-test" in path:
-                action = "Viewed DD tests"
 
             resource_type = parts[2] if len(parts) > 2 else None
 
