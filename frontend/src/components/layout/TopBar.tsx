@@ -255,7 +255,7 @@ export default function TopBar({ className = '', chatRef, onMenuToggle }: Props)
       setExportProgress('Done!');
       await new Promise(r => setTimeout(r, 800));
     } catch (e) {
-      console.error('PDF export failed:', e);
+      // PDF export error handled via UI progress message
       setExportProgress(`Export failed: ${e instanceof Error ? e.message : String(e)}`);
       await new Promise(r => setTimeout(r, 3000));
     } finally {

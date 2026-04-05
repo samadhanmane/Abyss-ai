@@ -297,7 +297,8 @@ async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
     return {
         "token": token,
         "user": {"id": str(user.id), "email": user.email, "name": user.full_name, "role": user.role.value,
-                 "perspective": user.perspective.value if user.perspective else None}
+                 "perspective": user.perspective.value if user.perspective else None,
+                 "is_verified": True}
     }
 
 @app.get("/api/auth/me")
@@ -2223,10 +2224,11 @@ async def create_query(
         result = run_pipeline(
             query_id=str(query.id),
             project_id=req.project_id,
-            question=req.question + review_context,
+            question=req.question,
             user_role=user.perspective.value if user.perspective else "vc_analyst",
             attachment_ids=req.attachment_ids,
             language=project_language,
+            review_context=review_context,
         )
 
         # Save results to DB

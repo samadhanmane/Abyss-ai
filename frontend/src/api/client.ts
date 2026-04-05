@@ -98,7 +98,7 @@ export async function apiGoogleAuth(googleToken: string): Promise<AuthResponse> 
   });
 }
 
-export async function apiMe(): Promise<{ id: string; email: string; name: string; role: string; perspective: string | null }> {
+export async function apiMe(): Promise<{ id: string; email: string; name: string; role: string; perspective: string | null; is_verified?: boolean }> {
   return request('/auth/me');
 }
 

@@ -67,6 +67,7 @@ class PipelineState(TypedDict):
     original_question: str
     user_role: str
     language: str  # en, de, fr, etc.
+    review_context: str  # feedback from past reviews
     attachment_ids: list[str]
 
     # Stage outputs
@@ -446,9 +447,11 @@ def step_think(state: PipelineState) -> PipelineState:
     if lang != "en":
         lang_instruction = f"\n\nIMPORTANT: The documents are in {lang_names.get(lang, lang)}. Respond in {lang_names.get(lang, lang)}."
 
+    review_feedback = state.get("review_context", "")
+
     system = f"""{role_prompt}
 
-{BASE_RULES}
+{BASE_RULES}{review_feedback}
 
 You are a senior due diligence analyst reviewing documents in an M&A data room.
 Your answers must be evidence-based, precise, and actionable.
@@ -665,6 +668,7 @@ def run_pipeline(
     user_role: str,
     attachment_ids: list[str] = None,
     language: str = "en",
+    review_context: str = "",
 ) -> PipelineState:
     """
     Execute the full analysis pipeline synchronously.
@@ -678,6 +682,7 @@ def run_pipeline(
         "original_question": question,
         "user_role": user_role,
         "language": language,
+        "review_context": review_context,
         "attachment_ids": attachment_ids or [],
         "rewritten_question": "",
         "sub_questions": [],
