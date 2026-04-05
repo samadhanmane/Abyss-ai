@@ -408,14 +408,14 @@ body:has(button:hover, a:hover, [role=button]:hover) #cursor-ring {
 }
 
 /* Light theme: override ALL hardcoded dark input/select/textarea backgrounds */
-[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-[data-theme="light"] textarea {
+[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.bg-transparent),
+[data-theme="light"] textarea:not(.bg-transparent) {
   background: rgba(255, 255, 255, 0.50) !important;
   color: var(--text-primary) !important;
   border-color: var(--glass-border) !important;
 }
-[data-theme="light"] input:focus,
-[data-theme="light"] textarea:focus {
+[data-theme="light"] input:focus:not(.bg-transparent),
+[data-theme="light"] textarea:focus:not(.bg-transparent) {
   border-color: rgba(20, 168, 204, 0.50) !important;
   box-shadow: 0 0 0 3px rgba(20, 168, 204, 0.12) !important;
 }
