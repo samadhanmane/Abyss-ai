@@ -145,9 +145,6 @@ class Project(Base):
     deal_value = Column(String(100))      # estimated deal value
     description = Column(Text)
     executive_summary = Column(Text, nullable=True)  # editable before export
-    invite_code = Column(String(20), unique=True, nullable=True)  # legacy, keep for compat
-    buy_invite_code = Column(String(20), unique=True, nullable=True)
-    sell_invite_code = Column(String(20), unique=True, nullable=True)
     owner_id = Column(GUID(), ForeignKey("users.id"), nullable=False)
     # VDR Security settings
     watermark_enabled = Column(Boolean, default=True)
