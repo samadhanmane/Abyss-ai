@@ -102,3 +102,45 @@ def send_reset_email(to_email: str, name: str, token: str):
     </div>
     """
     return _send_brevo_email(to_email, name, "Reset your Abyss password", html)
+
+
+def send_invite_email(to_email: str, invited_by: str, project_name: str, role_label: str, message: str = None):
+    """Send project invitation email."""
+    login_url = f"{settings.FRONTEND_URL}/signin"
+
+    msg_html = ""
+    if message:
+        msg_html = f"""
+        <div style="background: rgba(0,180,216,0.08); border-left: 3px solid #00B4D8; padding: 12px 16px; margin: 16px 0; border-radius: 0 8px 8px 0;">
+            <p style="font-size: 12px; color: #48CAE4; margin: 0 0 4px;">Message from {invited_by}:</p>
+            <p style="font-size: 14px; color: #90E0EF; margin: 0; font-style: italic;">"{message}"</p>
+        </div>
+        """
+
+    html = f"""
+    <div style="font-family: 'Segoe UI', sans-serif; max-width: 480px; margin: 0 auto; padding: 32px; background: #051520; color: #CAF0F8; border-radius: 16px;">
+        <h1 style="font-size: 24px; font-weight: 300; letter-spacing: 0.15em; color: #00B4D8; margin-bottom: 8px;">ABYSS</h1>
+        <p style="color: #1B6CA8; font-size: 11px; letter-spacing: 0.1em; margin-bottom: 24px;">AI DUE DILIGENCE</p>
+        <p style="font-size: 15px; color: #90E0EF;">You've been invited!</p>
+        <p style="font-size: 14px; color: #90E0EF; line-height: 1.6;">
+            <strong style="color: #CAF0F8;">{invited_by}</strong> has invited you to join
+            the project <strong style="color: #CAF0F8;">{project_name}</strong> as
+            <strong style="color: #00B4D8;">{role_label}</strong>.
+        </p>
+        {msg_html}
+        <p style="font-size: 13px; color: #90E0EF; line-height: 1.6;">
+            Sign in to Abyss to accept or decline the invitation.
+        </p>
+        <a href="{login_url}"
+           style="display: inline-block; margin: 24px 0; padding: 12px 32px; background: #00B4D8;
+                  color: #051520; text-decoration: none; border-radius: 999px; font-weight: 600;
+                  font-size: 14px;">
+            View Invitation
+        </a>
+        <hr style="border: none; height: 1px; background: rgba(0,180,216,0.2); margin: 24px 0;" />
+        <p style="font-size: 11px; color: #1B6CA8;">
+            If you don't have an account, you can create one at {login_url.replace('/signin', '/signup')}
+        </p>
+    </div>
+    """
+    return _send_brevo_email(to_email, to_email.split('@')[0], f"Invitation to join {project_name} on Abyss", html)

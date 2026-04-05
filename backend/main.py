@@ -29,7 +29,7 @@ from backend.core.models import (
     User, UserRole, Perspective, Project, ProjectMember, Document, DocStatus, Chunk,
     Conversation, Query, QueryStatus, PipelineStep, AuditLog,
     RequestItem, RequestStatus, Workstream, Folder,
-    DDTestResult, TestRoutine
+    DDTestResult, TestRoutine, ProjectInvite, InviteStatus
 )
 
 settings = get_settings()
@@ -656,64 +656,169 @@ async def fmp_import(
 # TEAM / INVITE ROUTES
 # ══════════════════════════════════════════════════════
 
-class JoinProjectReq(BaseModel):
-    invite_code: str
-    sub_role: Optional[str] = None  # only for buy side: "buy_side_legal", "buy_side_tax", "buy_side_commercial"
+# ── Invite by Email ────────────────────────────────────
 
-@app.post("/api/projects/join")
-async def join_project(req: JoinProjectReq, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """Join a project using invite code. Code determines buy/sell side."""
-    code = req.invite_code.strip().upper()
+class SendInviteReq(BaseModel):
+    project_id: str
+    email: str
+    role: str  # admin, buy_side_legal, buy_side_tax, buy_side_commercial, sell_side
+    message: Optional[str] = None
 
-    # Find project by buy or sell code
-    project = None
-    side = None
-
-    result = await db.execute(select(Project).where(Project.buy_invite_code == code))
-    project = result.scalar_one_or_none()
-    if project:
-        side = "buy"
-    else:
-        result = await db.execute(select(Project).where(Project.sell_invite_code == code))
-        project = result.scalar_one_or_none()
-        if project:
-            side = "sell"
-
+@app.post("/api/invites/send")
+async def send_invite(req: SendInviteReq, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Send project invitation by email. Admin only."""
+    # Verify requester is admin
+    mem = (await db.execute(
+        select(ProjectMember).where(ProjectMember.project_id == req.project_id, ProjectMember.user_id == user.id)
+    )).scalar_one_or_none()
+    project = (await db.execute(select(Project).where(Project.id == req.project_id))).scalar_one_or_none()
     if not project:
-        raise HTTPException(404, "Invalid invite code")
+        raise HTTPException(404, "Project not found")
+    is_admin = (mem and mem.role == UserRole.ADMIN) or (project.owner_id == user.id)
+    if not is_admin:
+        raise HTTPException(403, "Only admins can send invites")
+
+    # Validate role
+    try:
+        invite_role = UserRole(req.role)
+    except ValueError:
+        raise HTTPException(400, f"Invalid role: {req.role}")
+
+    # Check if already invited (pending)
+    existing = (await db.execute(
+        select(ProjectInvite).where(
+            ProjectInvite.project_id == req.project_id,
+            ProjectInvite.email == req.email.lower(),
+            ProjectInvite.status == InviteStatus.PENDING,
+        )
+    )).scalar_one_or_none()
+    if existing:
+        raise HTTPException(400, "This email already has a pending invite for this project")
 
     # Check if already a member
-    existing = await db.execute(
-        select(ProjectMember).where(ProjectMember.project_id == project.id, ProjectMember.user_id == user.id)
+    target_user = (await db.execute(select(User).where(User.email == req.email.lower()))).scalar_one_or_none()
+    if target_user:
+        existing_member = (await db.execute(
+            select(ProjectMember).where(ProjectMember.project_id == req.project_id, ProjectMember.user_id == target_user.id)
+        )).scalar_one_or_none()
+        if existing_member:
+            raise HTTPException(400, "This user is already a member of this project")
+
+    invite = ProjectInvite(
+        project_id=req.project_id,
+        email=req.email.lower(),
+        role=invite_role,
+        invited_by=user.id,
+        message=req.message,
     )
-    if existing.scalar_one_or_none():
-        raise HTTPException(400, "Already a member of this project")
-
-    if side == "sell":
-        role = UserRole.SELL_SIDE
-    else:
-        # Buy side — need sub-role
-        if not req.sub_role:
-            # Return that sub-role selection is needed
-            return {
-                "joined": False,
-                "needs_sub_role": True,
-                "side": "buy",
-                "project_id": str(project.id),
-                "project_name": project.name,
-                "options": ["buy_side_legal", "buy_side_tax", "buy_side_commercial"],
-            }
-        try:
-            role = UserRole(req.sub_role)
-            if not req.sub_role.startswith("buy_side_"):
-                raise ValueError()
-        except ValueError:
-            raise HTTPException(400, "Sub-role must be buy_side_legal, buy_side_tax, or buy_side_commercial")
-
-    member = ProjectMember(project_id=project.id, user_id=user.id, role=role)
-    db.add(member)
+    db.add(invite)
     await db.flush()
-    return {"joined": True, "project_id": str(project.id), "project_name": project.name, "role": role.value}
+
+    # Send invite email
+    from backend.core.email import send_invite_email
+    role_label = req.role.replace('_', ' ').title()
+    await asyncio.to_thread(
+        send_invite_email,
+        req.email, user.full_name, project.name, role_label, req.message
+    )
+
+    return {"sent": True, "invite_id": str(invite.id)}
+
+@app.get("/api/invites/pending")
+async def get_my_invites(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get all pending invites for the current user."""
+    result = await db.execute(
+        select(ProjectInvite, Project, User)
+        .join(Project, ProjectInvite.project_id == Project.id)
+        .join(User, ProjectInvite.invited_by == User.id)
+        .where(ProjectInvite.email == user.email, ProjectInvite.status == InviteStatus.PENDING)
+        .order_by(ProjectInvite.created_at.desc())
+    )
+    invites = result.all()
+    return [
+        {
+            "id": str(inv.ProjectInvite.id),
+            "project_id": str(inv.ProjectInvite.project_id),
+            "project_name": inv.Project.name,
+            "company_name": inv.Project.company_name,
+            "role": inv.ProjectInvite.role.value,
+            "invited_by_name": inv.User.full_name,
+            "message": inv.ProjectInvite.message,
+            "created_at": inv.ProjectInvite.created_at.isoformat() if inv.ProjectInvite.created_at else None,
+        }
+        for inv in invites
+    ]
+
+@app.get("/api/invites/project/{project_id}")
+async def get_project_invites(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """List all invites for a project (admin only)."""
+    result = await db.execute(
+        select(ProjectInvite).where(ProjectInvite.project_id == project_id)
+        .order_by(ProjectInvite.created_at.desc())
+    )
+    invites = result.scalars().all()
+    return [
+        {
+            "id": str(inv.id),
+            "email": inv.email,
+            "role": inv.role.value,
+            "status": inv.status.value,
+            "created_at": inv.created_at.isoformat() if inv.created_at else None,
+            "responded_at": inv.responded_at.isoformat() if inv.responded_at else None,
+        }
+        for inv in invites
+    ]
+
+@app.post("/api/invites/{invite_id}/accept")
+async def accept_invite(invite_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Accept a project invite — adds user as member."""
+    invite = (await db.execute(select(ProjectInvite).where(ProjectInvite.id == invite_id))).scalar_one_or_none()
+    if not invite:
+        raise HTTPException(404, "Invite not found")
+    if invite.email != user.email:
+        raise HTTPException(403, "This invite is not for you")
+    if invite.status != InviteStatus.PENDING:
+        raise HTTPException(400, f"Invite already {invite.status.value}")
+
+    # Check not already a member
+    existing = (await db.execute(
+        select(ProjectMember).where(ProjectMember.project_id == invite.project_id, ProjectMember.user_id == user.id)
+    )).scalar_one_or_none()
+    if existing:
+        invite.status = InviteStatus.ACCEPTED
+        invite.responded_at = datetime.now(timezone.utc)
+        await db.flush()
+        return {"accepted": True, "already_member": True}
+
+    member = ProjectMember(
+        project_id=invite.project_id,
+        user_id=user.id,
+        role=invite.role,
+        invited_by=invite.invited_by,
+    )
+    db.add(member)
+    invite.status = InviteStatus.ACCEPTED
+    invite.responded_at = datetime.now(timezone.utc)
+    await db.flush()
+
+    project = (await db.execute(select(Project).where(Project.id == invite.project_id))).scalar_one_or_none()
+    return {"accepted": True, "project_id": str(invite.project_id), "project_name": project.name if project else "", "role": invite.role.value}
+
+@app.post("/api/invites/{invite_id}/decline")
+async def decline_invite(invite_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Decline a project invite."""
+    invite = (await db.execute(select(ProjectInvite).where(ProjectInvite.id == invite_id))).scalar_one_or_none()
+    if not invite:
+        raise HTTPException(404, "Invite not found")
+    if invite.email != user.email:
+        raise HTTPException(403, "This invite is not for you")
+    if invite.status != InviteStatus.PENDING:
+        raise HTTPException(400, f"Invite already {invite.status.value}")
+
+    invite.status = InviteStatus.DECLINED
+    invite.responded_at = datetime.now(timezone.utc)
+    await db.flush()
+    return {"declined": True}
 
 @app.get("/api/projects/{project_id}/team")
 async def get_team(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):

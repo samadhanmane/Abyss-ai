@@ -68,6 +68,13 @@ class Workstream(str, enum.Enum):
     GENERAL = "general"
 
 
+class InviteStatus(str, enum.Enum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+
+
 class RequestStatus(str, enum.Enum):
     REQUESTED = "requested"
     UPLOADED = "uploaded"
@@ -354,3 +361,18 @@ class AuditLog(Base):
     details = Column(JSON)
     ip_address = Column(String(45))
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+# ── Project Invitations ──────────────────────────────
+
+class ProjectInvite(Base):
+    __tablename__ = "project_invites"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    email = Column(String(255), nullable=False)
+    role = Column(SQLEnum(UserRole, values_callable=lambda e: [m.value for m in e]), nullable=False)
+    status = Column(SQLEnum(InviteStatus, values_callable=lambda e: [m.value for m in e]), default=InviteStatus.PENDING)
+    invited_by = Column(GUID(), ForeignKey("users.id"), nullable=False)
+    message = Column(Text, nullable=True)  # optional personal message
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    responded_at = Column(DateTime(timezone=True), nullable=True)

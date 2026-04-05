@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiGetTeam, apiRemoveTeamMember, type TeamMember } from '@/api/client';
+import { apiGetTeam, apiRemoveTeamMember, apiSendInvite, apiGetProjectInvites, type TeamMember, type ProjectInvite } from '@/api/client';
 import { useAnalysisStore } from '@/store/analysisStore';
 
 const ROLE_LABEL: Record<string, { label: string; color: string }> = {
@@ -11,15 +11,39 @@ const ROLE_LABEL: Record<string, { label: string; color: string }> = {
   sell_side: { label: 'Sell Side', color: '#4ade80' },
 };
 
+const INVITE_ROLES = [
+  { value: 'buy_side_legal', label: 'Buy Side — Legal' },
+  { value: 'buy_side_tax', label: 'Buy Side — Tax' },
+  { value: 'buy_side_commercial', label: 'Buy Side — Commercial' },
+  { value: 'sell_side', label: 'Sell Side' },
+  { value: 'admin', label: 'Admin' },
+];
+
+const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
+  pending: { bg: 'rgba(230,184,0,0.10)', color: '#e6b800' },
+  accepted: { bg: 'rgba(74,222,128,0.10)', color: '#4ade80' },
+  declined: { bg: 'rgba(255,80,80,0.10)', color: '#ff6b6b' },
+};
+
 export default function TeamPage() {
   const navigate = useNavigate();
   const project = useAnalysisStore(s => s.currentProject);
   const [members, setMembers] = useState<TeamMember[]>([]);
+  const [invites, setInvites] = useState<ProjectInvite[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showInvite, setShowInvite] = useState(false);
+  const [invEmail, setInvEmail] = useState('');
+  const [invRole, setInvRole] = useState('buy_side_legal');
+  const [invMessage, setInvMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendResult, setSendResult] = useState('');
 
   useEffect(() => {
     if (!project) { navigate('/projects'); return; }
-    apiGetTeam(project.id).then(setMembers).finally(() => setLoading(false));
+    Promise.all([
+      apiGetTeam(project.id).then(setMembers),
+      apiGetProjectInvites(project.id).then(setInvites).catch(() => {}),
+    ]).finally(() => setLoading(false));
   }, [project?.id]);
 
   const handleRemove = async (memberId: string) => {
@@ -28,25 +52,116 @@ export default function TeamPage() {
     setMembers(m => m.filter(x => x.id !== memberId));
   };
 
+  const handleSendInvite = async () => {
+    if (!project || !invEmail.trim()) return;
+    setSending(true);
+    setSendResult('');
+    try {
+      await apiSendInvite(project.id, invEmail.trim(), invRole, invMessage || undefined);
+      setSendResult('Invitation sent!');
+      setInvEmail('');
+      setInvMessage('');
+      // Refresh invites
+      apiGetProjectInvites(project.id).then(setInvites).catch(() => {});
+      setTimeout(() => setSendResult(''), 3000);
+    } catch (e) {
+      setSendResult(e instanceof Error ? e.message : 'Failed to send');
+    } finally {
+      setSending(false);
+    }
+  };
+
   const buySide = members.filter(m => m.role.startsWith('buy_side'));
   const sellSide = members.filter(m => m.role === 'sell_side');
   const admins = members.filter(m => m.role === 'admin');
+  const pendingInvites = invites.filter(i => i.status === 'pending');
+
+  const inputStyle = { background: 'rgba(22,28,36,0.80)', border: '1px solid var(--glass-border)', color: 'var(--text-bright)' };
 
   return (
     <div className="max-w-3xl mx-auto">
-      <h2 className="font-display font-semibold text-[20px] mb-1" style={{ color: 'var(--text-bright)' }}>Team</h2>
-      <p className="text-[12px] mb-3" style={{ color: 'var(--text-abyss)' }}>
-        {members.length} member{members.length !== 1 ? 's' : ''} on this project
-      </p>
-      {(project as any)?.buy_invite_code && (
-        <div className="glass rounded-xl px-4 py-3 mb-6 flex flex-col sm:flex-row gap-3" style={{ border: '1px solid var(--glass-border)' }}>
-          <div className="flex-1">
-            <p className="text-[9px] uppercase tracking-wide mb-1" style={{ color: 'var(--text-abyss)' }}>Buy Side Invite Code</p>
-            <span className="font-mono text-[14px] font-bold" style={{ color: 'var(--glow)' }}>{(project as any).buy_invite_code}</span>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 className="font-display font-semibold text-[20px]" style={{ color: 'var(--text-bright)' }}>Team</h2>
+          <p className="text-[12px]" style={{ color: 'var(--text-abyss)' }}>
+            {members.length} member{members.length !== 1 ? 's' : ''}{pendingInvites.length > 0 ? ` · ${pendingInvites.length} pending` : ''}
+          </p>
+        </div>
+        <button onClick={() => setShowInvite(!showInvite)}
+          className="pressable flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-medium active:scale-95"
+          style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>
+          </svg>
+          Invite Member
+        </button>
+      </div>
+
+      {/* Invite form */}
+      {showInvite && (
+        <div className="glass-deep rounded-2xl p-5 mb-5" style={{ border: '1px solid var(--glass-border)' }}>
+          <p className="text-[13px] font-medium mb-3" style={{ color: 'var(--text-bright)' }}>Send Invitation</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <input value={invEmail} onChange={e => setInvEmail(e.target.value)}
+              placeholder="Email address" type="email"
+              className="rounded-xl px-4 py-2.5 text-sm outline-none placeholder:text-doc-text-muted"
+              style={inputStyle} />
+            <select value={invRole} onChange={e => setInvRole(e.target.value)}
+              className="rounded-xl px-4 py-2.5 text-sm outline-none"
+              style={inputStyle}>
+              {INVITE_ROLES.map(r => (
+                <option key={r.value} value={r.value}>{r.label}</option>
+              ))}
+            </select>
           </div>
-          <div className="flex-1">
-            <p className="text-[9px] uppercase tracking-wide mb-1" style={{ color: 'var(--text-abyss)' }}>Sell Side Invite Code</p>
-            <span className="font-mono text-[14px] font-bold" style={{ color: '#4ade80' }}>{(project as any).sell_invite_code}</span>
+          <input value={invMessage} onChange={e => setInvMessage(e.target.value)}
+            placeholder="Personal message (optional)"
+            className="w-full rounded-xl px-4 py-2.5 text-sm outline-none placeholder:text-doc-text-muted mb-3"
+            style={inputStyle} />
+          <div className="flex items-center gap-3">
+            <button onClick={handleSendInvite} disabled={sending || !invEmail.trim()}
+              className="pressable rounded-xl px-5 py-2 text-[13px] font-medium disabled:opacity-50"
+              style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+              {sending ? 'Sending...' : 'Send Invite'}
+            </button>
+            {sendResult && (
+              <span className="text-[12px]" style={{ color: sendResult.includes('sent') ? '#4ade80' : '#ff6b6b' }}>
+                {sendResult}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Pending invites */}
+      {pendingInvites.length > 0 && (
+        <div className="mb-5">
+          <p className="text-[10px] uppercase tracking-[0.12em] mb-2" style={{ color: 'var(--text-abyss)' }}>Pending Invitations</p>
+          <div className="space-y-1.5">
+            {pendingInvites.map(inv => {
+              const rl = ROLE_LABEL[inv.role] || { label: inv.role, color: 'var(--text-mid)' };
+              const st = STATUS_STYLE[inv.status || 'pending'];
+              return (
+                <div key={inv.id} className="glass rounded-xl px-4 py-2.5 flex items-center gap-3"
+                  style={{ border: '1px solid var(--glass-border)' }}>
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] shrink-0"
+                    style={{ background: 'rgba(230,184,0,0.10)', color: '#e6b800' }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className="text-[12px]" style={{ color: 'var(--text-bright)' }}>{inv.email}</span>
+                  </div>
+                  <span className="text-[9px] font-bold uppercase rounded-full px-2 py-[2px] shrink-0"
+                    style={{ background: `${rl.color}12`, color: rl.color, border: `1px solid ${rl.color}25` }}>
+                    {rl.label}
+                  </span>
+                  <span className="text-[9px] rounded-full px-2 py-[2px] shrink-0"
+                    style={{ background: st.bg, color: st.color }}>
+                    Pending
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -68,7 +183,7 @@ export default function TeamPage() {
               <p className="text-[10px] uppercase tracking-[0.12em] mb-2" style={{ color: 'var(--text-abyss)' }}>{group.title}</p>
               <div className="space-y-1.5">
                 {group.list.map(m => {
-                  const rl = ROLE_LABEL[m.role] || ROLE_LABEL.buy_side;
+                  const rl = ROLE_LABEL[m.role] || { label: m.role, color: 'var(--text-mid)' };
                   return (
                     <div key={m.id} className="glass rounded-xl px-4 py-3 flex items-center gap-3 group"
                       style={{ border: '1px solid var(--glass-border)' }}>
@@ -86,7 +201,7 @@ export default function TeamPage() {
                       </span>
                       {m.role !== 'admin' && (
                         <button onClick={() => handleRemove(m.id)}
-                          className="opacity-0 group-hover:opacity-100 transition-opacity pressable p-1 rounded"
+                          className="md:opacity-0 md:group-hover:opacity-100 transition-opacity pressable p-1 rounded"
                           style={{ color: '#ff6b6b' }}>
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
                         </button>
@@ -99,7 +214,7 @@ export default function TeamPage() {
           ))}
           {members.length === 0 && (
             <p className="text-center py-8 text-[13px]" style={{ color: 'var(--text-abyss)' }}>
-              No team members yet. Share the invite code to add people.
+              No team members yet. Send invitations to add people.
             </p>
           )}
         </div>

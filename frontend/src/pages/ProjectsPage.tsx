@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { PlusIcon, PencilIcon, TrashIcon, CheckIcon, XMarkIcon } from '@heroicons/react/20/solid';
 import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
 import AbyssLogo from '@/components/ui/AbyssLogo';
-import { apiUpdateProject, apiDeleteProject, apiJoinProject, type Project } from '@/api/client';
+import { apiUpdateProject, apiDeleteProject, apiGetMyInvites, apiAcceptInvite, apiDeclineInvite, type Project, type ProjectInvite } from '@/api/client';
 
 export default function ProjectsPage() {
   const navigate = useNavigate();
@@ -24,31 +24,29 @@ export default function ProjectsPage() {
   const [editName, setEditName] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
-  const [showJoin, setShowJoin] = useState(false);
-  const [inviteCode, setInviteCode] = useState('');
-  const [joinError, setJoinError] = useState('');
-  const [joinStep, setJoinStep] = useState<'code' | 'sub-role'>('code');
-  const [joinProjectName, setJoinProjectName] = useState('');
+  const [pendingInvites, setPendingInvites] = useState<ProjectInvite[]>([]);
+  const [respondingId, setRespondingId] = useState<string | null>(null);
 
-  useEffect(() => { loadProjects(); }, []);
+  useEffect(() => {
+    loadProjects();
+    apiGetMyInvites().then(setPendingInvites).catch(() => {});
+  }, []);
 
-  const handleJoin = async (subRole?: string) => {
-    if (!inviteCode.trim()) return;
-    setJoinError('');
+  const handleAccept = async (inviteId: string) => {
+    setRespondingId(inviteId);
     try {
-      const r = await apiJoinProject(inviteCode.trim(), subRole || '');
-      if (r.needs_sub_role) {
-        setJoinProjectName(r.project_name || '');
-        setJoinStep('sub-role');
-        return;
-      }
-      setShowJoin(false);
-      setInviteCode('');
-      setJoinStep('code');
+      await apiAcceptInvite(inviteId);
+      setPendingInvites(inv => inv.filter(i => i.id !== inviteId));
       loadProjects();
-    } catch (e) {
-      setJoinError(e instanceof Error ? e.message : 'Failed to join');
-    }
+    } finally { setRespondingId(null); }
+  };
+
+  const handleDecline = async (inviteId: string) => {
+    setRespondingId(inviteId);
+    try {
+      await apiDeclineInvite(inviteId);
+      setPendingInvites(inv => inv.filter(i => i.id !== inviteId));
+    } finally { setRespondingId(null); }
   };
 
   const handleCreate = async () => {
@@ -101,7 +99,7 @@ export default function ProjectsPage() {
             onClick={() => navigate('/role')}
             className="glass pressable rounded-full px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary"
           >
-            Role: {user?.role?.replace(/_/g, ' ')}
+            {user?.perspective?.replace(/_/g, ' ') || 'Set perspective'}
           </button>
           <button onClick={useAuthStore.getState().logout} className="text-[12px] text-doc-text-muted hover:text-doc-text-secondary">
             Logout
@@ -113,80 +111,60 @@ export default function ProjectsPage() {
         <div className="w-full max-w-[700px]">
           <div className="flex items-center justify-between mb-6">
             <h2 className="font-display font-semibold text-[24px] text-doc-text">Projects</h2>
-            <div className="flex gap-2">
-              <button
-                onClick={() => { setShowJoin(!showJoin); setShowNew(false); }}
-                className="pressable flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-medium"
-                style={{ background: 'rgba(0,180,216,0.10)', border: '1px solid rgba(0,180,216,0.20)', color: 'var(--glow)' }}
-              >
-                Join Project
-              </button>
-              <button
-                onClick={() => { setShowNew(!showNew); setShowJoin(false); }}
-                className="pressable flex items-center gap-1.5 rounded-full px-5 py-2 text-[13px] font-medium"
-                style={{ background: 'var(--glow)', color: 'var(--abyss)' }}
-              >
-                <PlusIcon className="w-4 h-4" /> New Project
-              </button>
-            </div>
+            <button
+              onClick={() => setShowNew(!showNew)}
+              className="pressable flex items-center gap-1.5 rounded-full px-5 py-2 text-[13px] font-medium"
+              style={{ background: 'var(--glow)', color: 'var(--abyss)' }}
+            >
+              <PlusIcon className="w-4 h-4" /> New Project
+            </button>
           </div>
 
-          {/* Join project form */}
-          {showJoin && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}
-              className="glass-deep rounded-[20px] p-6 mb-6 overflow-hidden">
-
-              {joinStep === 'code' ? (
-                <>
-                  <p className="text-[12px] mb-3" style={{ color: 'var(--text-mid)' }}>
-                    Enter the invite code shared by the project admin. The code determines your side (Buy/Sell).
-                  </p>
-                  <div className="flex gap-3 mb-3">
-                    <input value={inviteCode} onChange={e => setInviteCode(e.target.value)}
-                      onKeyDown={e => e.key === 'Enter' && handleJoin()}
-                      placeholder="e.g. BUY-A7KX9B or SELL-M2PQ4R"
-                      className="flex-1 rounded-xl px-4 py-2.5 text-sm outline-none transition-all placeholder:text-doc-text-muted font-mono"
-                      style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)', letterSpacing: '0.05em' }}
-                      onFocus={e => { e.currentTarget.style.border = '1px solid rgba(0,180,216,0.60)'; }}
-                      onBlur={e => { e.currentTarget.style.border = '1px solid var(--glass-border)'; }}
-                    />
-                  </div>
-                  {joinError && <p className="text-[11px] mb-2" style={{ color: '#ff6b6b' }}>{joinError}</p>}
-                  <button onClick={() => handleJoin()} className="pressable rounded-full px-6 py-2 text-sm font-medium"
-                    style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
-                    Join
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p className="text-[13px] mb-1 font-medium" style={{ color: 'var(--text-bright)' }}>
-                    Joining: {joinProjectName}
-                  </p>
-                  <p className="text-[12px] mb-4" style={{ color: 'var(--text-abyss)' }}>
-                    You're joining as Buy Side. Select your workstream:
-                  </p>
-                  <div className="grid grid-cols-3 gap-3">
-                    {[
-                      { value: 'buy_side_legal', label: 'Legal', desc: 'Contracts, litigation, IP' },
-                      { value: 'buy_side_tax', label: 'Tax', desc: 'Tax structure, VAT, transfer pricing' },
-                      { value: 'buy_side_commercial', label: 'Commercial', desc: 'Revenue, EBITDA, cash flow' },
-                    ].map(sr => (
-                      <button key={sr.value} onClick={() => handleJoin(sr.value)}
-                        className="glass pressable rounded-xl p-4 text-center transition-all hover:border-[rgba(0,180,216,0.35)]"
-                        style={{ border: '1px solid var(--glass-border)' }}>
-                        <p className="text-[13px] font-semibold" style={{ color: 'var(--text-bright)' }}>{sr.label}</p>
-                        <p className="text-[10px] mt-1" style={{ color: 'var(--text-abyss)' }}>{sr.desc}</p>
+          {/* Pending invites */}
+          {pendingInvites.length > 0 && (
+            <div className="mb-6">
+              <p className="text-[10px] uppercase tracking-[0.12em] mb-3" style={{ color: 'var(--text-abyss)' }}>
+                Pending Invitations ({pendingInvites.length})
+              </p>
+              <div className="space-y-2">
+                {pendingInvites.map(inv => (
+                  <motion.div key={inv.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="glass-deep rounded-[18px] p-4 flex flex-col sm:flex-row sm:items-center gap-3"
+                    style={{ border: '1px solid rgba(0,180,216,0.25)' }}>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[14px] font-medium" style={{ color: 'var(--text-bright)' }}>
+                        {inv.project_name}
+                      </p>
+                      <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-abyss)' }}>
+                        {inv.company_name ? `${inv.company_name} · ` : ''}
+                        Invited by {inv.invited_by_name} as <span style={{ color: 'var(--glow)' }}>{inv.role.replace(/_/g, ' ')}</span>
+                      </p>
+                      {inv.message && (
+                        <p className="text-[11px] mt-1 italic" style={{ color: 'var(--text-mid)' }}>
+                          "{inv.message}"
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex gap-2 shrink-0">
+                      <button onClick={() => handleAccept(inv.id)}
+                        disabled={respondingId === inv.id}
+                        className="pressable rounded-xl px-4 py-2 text-[12px] font-medium active:scale-95"
+                        style={{ background: 'var(--glow)', color: 'var(--abyss)', opacity: respondingId === inv.id ? 0.5 : 1 }}>
+                        {respondingId === inv.id ? '...' : 'Accept'}
                       </button>
-                    ))}
-                  </div>
-                  {joinError && <p className="text-[11px] mt-2" style={{ color: '#ff6b6b' }}>{joinError}</p>}
-                  <button onClick={() => { setJoinStep('code'); setJoinError(''); }}
-                    className="mt-3 text-[11px]" style={{ color: 'var(--glow)' }}>
-                    ← Back
-                  </button>
-                </>
-              )}
-            </motion.div>
+                      <button onClick={() => handleDecline(inv.id)}
+                        disabled={respondingId === inv.id}
+                        className="pressable rounded-xl px-4 py-2 text-[12px] font-medium active:scale-95"
+                        style={{ background: 'rgba(255,80,80,0.10)', border: '1px solid rgba(255,80,80,0.20)', color: '#ff6b6b' }}>
+                        Decline
+                      </button>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
           )}
 
           {showNew && (

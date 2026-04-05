@@ -544,10 +544,6 @@ export interface TeamMember {
   joined_at: string | null;
 }
 
-export async function apiJoinProject(inviteCode: string, subRole?: string): Promise<{ joined: boolean; needs_sub_role?: boolean; side?: string; project_id?: string; project_name?: string; role?: string; options?: string[] }> {
-  return request('/projects/join', { method: 'POST', body: JSON.stringify({ invite_code: inviteCode, sub_role: subRole || null }) });
-}
-
 export async function apiGetTeam(projectId: string): Promise<TeamMember[]> {
   return request(`/projects/${projectId}/team`);
 }
@@ -558,6 +554,42 @@ export async function apiRemoveTeamMember(projectId: string, memberId: string): 
 
 export async function apiGetMyRole(projectId: string): Promise<{ role: string | null; features: string[]; workstreams: string[] | null }> {
   return request(`/projects/${projectId}/my-role`);
+}
+
+// ── Invitations ─────────────────────────────────────
+
+export interface ProjectInvite {
+  id: string;
+  project_id: string;
+  project_name: string;
+  company_name?: string;
+  email?: string;
+  role: string;
+  status?: string;
+  invited_by_name?: string;
+  message?: string;
+  created_at: string | null;
+  responded_at?: string | null;
+}
+
+export async function apiSendInvite(projectId: string, email: string, role: string, message?: string): Promise<{ sent: boolean }> {
+  return request('/invites/send', { method: 'POST', body: JSON.stringify({ project_id: projectId, email, role, message: message || null }) });
+}
+
+export async function apiGetMyInvites(): Promise<ProjectInvite[]> {
+  return request('/invites/pending');
+}
+
+export async function apiGetProjectInvites(projectId: string): Promise<ProjectInvite[]> {
+  return request(`/invites/project/${projectId}`);
+}
+
+export async function apiAcceptInvite(inviteId: string): Promise<{ accepted: boolean; project_id?: string; project_name?: string; role?: string }> {
+  return request(`/invites/${inviteId}/accept`, { method: 'POST' });
+}
+
+export async function apiDeclineInvite(inviteId: string): Promise<{ declined: boolean }> {
+  return request(`/invites/${inviteId}/decline`, { method: 'POST' });
 }
 
 // ── Request List ─────────────────────────────────────
