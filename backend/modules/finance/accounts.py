@@ -1,88 +1,108 @@
 """
 SKR03 / SKR04 Chart of Accounts mapping.
-Maps German standard account numbers to categories for variance analysis.
+Uses RANGE-BASED mapping instead of individual account entries.
+German standard: account number ranges define the category.
 """
 
-# SKR03 — most common German chart of accounts
-SKR03 = {
-    # Revenue
-    "8000": "revenue", "8100": "revenue", "8200": "revenue", "8300": "revenue",
-    "8400": "revenue", "8500": "revenue", "8600": "revenue", "8700": "revenue",
-    "8800": "revenue", "8900": "revenue",
-    # COGS / Material costs
-    "3000": "cogs", "3100": "cogs", "3200": "cogs", "3300": "cogs",
-    "3400": "cogs", "3500": "cogs", "3600": "cogs", "3700": "cogs",
-    "3800": "cogs", "3900": "cogs",
-    # Personnel costs
-    "4100": "personnel", "4110": "personnel", "4120": "personnel",
-    "4130": "personnel", "4140": "personnel", "4150": "personnel",
-    "4170": "personnel", "4190": "personnel",
-    # Social security / employer contributions
-    "4200": "personnel", "4210": "personnel", "4220": "personnel",
-    "4230": "personnel", "4240": "personnel",
-    # Depreciation
-    "4800": "depreciation", "4810": "depreciation", "4820": "depreciation",
-    "4830": "depreciation", "4840": "depreciation", "4850": "depreciation",
-    # Other operating expenses
-    "4900": "opex", "4910": "opex", "4920": "opex", "4930": "opex",
-    "4940": "opex", "4950": "opex", "4960": "opex", "4970": "opex",
-    "6000": "opex", "6100": "opex", "6200": "opex", "6300": "opex",
-    "6400": "opex", "6500": "opex", "6600": "opex", "6700": "opex",
-    "6800": "opex", "6900": "opex",
-    # Rent / Premises
-    "4210": "rent", "4220": "rent",
-    # Interest / Financial
-    "7000": "interest", "7100": "interest", "7200": "interest",
-    "7300": "interest", "7400": "interest",
-    # Tax
-    "7600": "tax", "7610": "tax", "7620": "tax", "7630": "tax",
-    "7640": "tax", "7650": "tax", "7680": "tax",
-    # Extraordinary
-    "2000": "extraordinary", "2100": "extraordinary", "2200": "extraordinary",
-    "2300": "extraordinary", "2400": "extraordinary",
-    # Assets
-    "0100": "fixed_assets", "0200": "fixed_assets", "0300": "fixed_assets",
-    "0400": "fixed_assets", "0500": "fixed_assets",
-    "1000": "current_assets", "1100": "current_assets", "1200": "current_assets",
-    "1300": "current_assets", "1400": "current_assets",
-    "1600": "bank", "1700": "bank", "1800": "bank",
-    # Liabilities / Equity
-    "0800": "equity", "0900": "equity",
-    "1500": "liabilities", "1600": "liabilities", "1700": "liabilities",
-}
+# SKR03 ranges: (start, end) → category
+# Source: German standard chart of accounts (Standardkontenrahmen)
+SKR03_RANGES = [
+    # Class 0: Fixed assets, equity, long-term liabilities
+    (0, 99, "fixed_assets"),       # 0000-0099 Intangible assets
+    (100, 499, "fixed_assets"),    # 0100-0499 Tangible assets
+    (500, 699, "fixed_assets"),    # 0500-0699 Financial assets
+    (700, 799, "equity"),          # 0700-0799 Equity (not always used)
+    (800, 899, "equity"),          # 0800-0899 Registered capital, reserves
+    (900, 999, "liabilities"),     # 0900-0999 Long-term liabilities
+    # Class 1: Current assets, bank, cash
+    (1000, 1099, "current_assets"),  # Receivables, inventory
+    (1100, 1199, "current_assets"),
+    (1200, 1299, "bank"),          # 1200 Bank accounts
+    (1300, 1399, "current_assets"),
+    (1400, 1499, "current_assets"),
+    (1500, 1599, "liabilities"),   # Short-term liabilities
+    (1600, 1699, "bank"),          # 1600-1699 Cash, bank
+    (1700, 1799, "bank"),
+    (1800, 1899, "bank"),
+    (1900, 1999, "current_assets"),
+    # Class 2: Extraordinary / neutral
+    (2000, 2999, "extraordinary"),
+    # Class 3: Materials / COGS
+    (3000, 3999, "cogs"),
+    # Class 4: Personnel + operating expenses
+    (4100, 4199, "personnel"),     # Wages, salaries
+    (4200, 4209, "rent"),           # 4200-4209 Rent / premises
+    (4210, 4219, "rent"),           # 4210 Miete (Rent)
+    (4220, 4229, "rent"),           # 4220 Nebenkosten (Utilities)
+    (4230, 4249, "personnel"),      # Social security
+    (4250, 4299, "personnel"),
+    (4300, 4399, "personnel"),      # Other personnel
+    (4400, 4499, "personnel"),
+    (4500, 4599, "opex"),           # Vehicle costs
+    (4600, 4699, "opex"),           # Travel expenses
+    (4700, 4799, "opex"),
+    (4800, 4899, "depreciation"),  # Depreciation
+    (4900, 4999, "opex"),          # Other operating expenses
+    # Class 5-6: More operating expenses (used in some SKR03 variants)
+    (5000, 5999, "opex"),
+    (6000, 6099, "opex"),
+    (6100, 6199, "opex"),
+    (6200, 6299, "opex"),
+    (6300, 6399, "rent"),          # Rent / premises
+    (6400, 6499, "opex"),
+    (6500, 6599, "opex"),
+    (6600, 6699, "opex"),
+    (6700, 6799, "opex"),
+    (6800, 6899, "opex"),
+    (6900, 6999, "opex"),
+    # Class 7: Interest, financial
+    (7000, 7599, "interest"),
+    (7600, 7699, "tax"),           # Income tax
+    (7700, 7999, "extraordinary"),
+    # Class 8: Revenue
+    (8000, 8999, "revenue"),
+    # Class 9: Statistical / closing accounts (ignore)
+    (9000, 9999, "other"),
+]
 
-# SKR04 — alternative German chart of accounts
-SKR04 = {
-    # Revenue
-    "4000": "revenue", "4100": "revenue", "4200": "revenue", "4300": "revenue",
-    "4400": "revenue", "4500": "revenue", "4600": "revenue",
-    # COGS
-    "5000": "cogs", "5100": "cogs", "5200": "cogs", "5300": "cogs",
-    "5400": "cogs", "5500": "cogs", "5600": "cogs",
-    # Personnel
-    "6000": "personnel", "6010": "personnel", "6020": "personnel",
-    "6030": "personnel", "6040": "personnel", "6050": "personnel",
-    "6060": "personnel", "6070": "personnel", "6080": "personnel",
-    "6100": "personnel", "6110": "personnel", "6120": "personnel",
-    # Depreciation
-    "6200": "depreciation", "6210": "depreciation", "6220": "depreciation",
-    # Other operating expenses
-    "6300": "opex", "6400": "opex", "6500": "opex", "6600": "opex",
-    "6700": "opex", "6800": "opex", "6900": "opex",
-    # Interest / Financial
-    "7000": "interest", "7100": "interest", "7200": "interest",
-    # Tax
-    "7600": "tax", "7610": "tax", "7620": "tax",
-    # Extraordinary
-    "7700": "extraordinary", "7800": "extraordinary",
-    # Assets
-    "0100": "fixed_assets", "0200": "fixed_assets", "0300": "fixed_assets",
-    "1000": "current_assets", "1100": "current_assets", "1200": "current_assets",
-    "1400": "bank", "1600": "bank", "1800": "bank",
-    # Equity / Liabilities
-    "2000": "equity", "2100": "equity",
-    "3000": "liabilities", "3100": "liabilities", "3200": "liabilities",
-}
+# SKR04 ranges
+SKR04_RANGES = [
+    # Class 0: Fixed assets
+    (0, 999, "fixed_assets"),
+    # Class 1: Current assets
+    (1000, 1399, "current_assets"),
+    (1400, 1499, "bank"),
+    (1500, 1599, "current_assets"),
+    (1600, 1699, "bank"),
+    (1700, 1799, "current_assets"),
+    (1800, 1899, "bank"),
+    (1900, 1999, "current_assets"),
+    # Class 2: Equity
+    (2000, 2999, "equity"),
+    # Class 3: Liabilities
+    (3000, 3999, "liabilities"),
+    # Class 4: Revenue
+    (4000, 4999, "revenue"),
+    # Class 5: COGS
+    (5000, 5999, "cogs"),
+    # Class 6: Personnel + OpEx
+    (6000, 6099, "personnel"),
+    (6100, 6199, "personnel"),
+    (6200, 6299, "depreciation"),
+    (6300, 6399, "rent"),
+    (6400, 6499, "opex"),
+    (6500, 6599, "opex"),
+    (6600, 6699, "opex"),
+    (6700, 6799, "opex"),
+    (6800, 6899, "opex"),
+    (6900, 6999, "opex"),
+    # Class 7: Interest, tax
+    (7000, 7599, "interest"),
+    (7600, 7699, "tax"),
+    (7700, 7999, "extraordinary"),
+    # Class 8-9: Neutral / statistical
+    (8000, 9999, "other"),
+]
 
 CATEGORY_LABELS = {
     "revenue": "Revenue",
@@ -101,42 +121,66 @@ CATEGORY_LABELS = {
     "liabilities": "Liabilities",
 }
 
+# Balance sheet categories — excluded from P&L analysis
+BALANCE_SHEET_CATEGORIES = {"fixed_assets", "current_assets", "bank", "equity", "liabilities"}
+
+
+def _range_lookup(account_num: int, ranges: list) -> str:
+    """Look up account number in range table."""
+    for start, end, category in ranges:
+        if start <= account_num <= end:
+            return category
+    return "other"
+
 
 def detect_chart_type(account_numbers: list[str]) -> str:
     """Detect whether accounts match SKR03 or SKR04 pattern."""
-    skr03_hits = sum(1 for a in account_numbers if a[:4] in SKR03)
-    skr04_hits = sum(1 for a in account_numbers if a[:4] in SKR04)
-    if skr03_hits > skr04_hits and skr03_hits > len(account_numbers) * 0.2:
+    skr03_score = 0
+    skr04_score = 0
+    for a in account_numbers:
+        try:
+            num = int(a)
+        except ValueError:
+            continue
+        cat3 = _range_lookup(num, SKR03_RANGES)
+        cat4 = _range_lookup(num, SKR04_RANGES)
+        if cat3 != "other":
+            skr03_score += 1
+        if cat4 != "other":
+            skr04_score += 1
+
+    total = len(account_numbers)
+    if total == 0:
+        return "custom"
+    # SKR03 has revenue in 8xxx, SKR04 in 4xxx — use this to disambiguate
+    has_8xxx = any(a.startswith("8") for a in account_numbers if len(a) >= 4)
+    has_4xxx_revenue = any(a.startswith("4") and int(a[:4]) >= 4000 and int(a[:4]) <= 4999 for a in account_numbers if len(a) >= 4 and a.isdigit())
+
+    if has_8xxx:
         return "skr03"
-    if skr04_hits > skr03_hits and skr04_hits > len(account_numbers) * 0.2:
+    if has_4xxx_revenue and not has_8xxx:
         return "skr04"
-    return "custom"
+    if skr03_score >= skr04_score:
+        return "skr03"
+    return "skr04"
 
 
 def map_account(account_number: str, chart_type: str) -> str:
-    """Map an account number to a category. Tries 4-char prefix, then 3-char, then 2-char."""
-    chart = SKR03 if chart_type == "skr03" else SKR04 if chart_type == "skr04" else {}
-    # Clean: remove dots, spaces, leading zeros for matching
+    """Map an account number to a category using range-based lookup."""
     clean = account_number.replace(".", "").replace(" ", "").strip()
-    if not clean or not clean[0].isdigit():
+    if not clean:
+        return "other"
+    try:
+        num = int(clean)
+    except ValueError:
         return "other"
 
-    # Try exact 4-char match first
-    if len(clean) >= 4 and clean[:4] in chart:
-        return chart[clean[:4]]
-    # Try 3-char prefix (e.g. "800" matches revenue range 8000-8999)
-    if len(clean) >= 3:
-        prefix3 = clean[:3] + "0"
-        if prefix3 in chart:
-            return chart[prefix3]
-    # Try 2-char prefix for broad category (e.g. "80" → 8000 → revenue)
-    if len(clean) >= 2:
-        prefix2 = clean[:2] + "00"
-        if prefix2 in chart:
-            return chart[prefix2]
-    # Try 1-char for top-level (e.g. "8" → 8000 → revenue in SKR03)
-    if len(clean) >= 1:
-        prefix1 = clean[0] + "000"
-        if prefix1 in chart:
-            return chart[prefix1]
+    ranges = SKR03_RANGES if chart_type == "skr03" else SKR04_RANGES if chart_type == "skr04" else []
+    if ranges:
+        return _range_lookup(num, ranges)
     return "other"
+
+
+def is_balance_sheet(category: str) -> bool:
+    """Check if a category is a balance sheet item (not P&L)."""
+    return category in BALANCE_SHEET_CATEGORIES

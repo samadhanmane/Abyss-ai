@@ -3220,7 +3220,7 @@ async def upload_financial_data(
     """
     import pandas as pd
     import re as _re
-    from backend.modules.finance.accounts import detect_chart_type, map_account
+    from backend.modules.finance.accounts import detect_chart_type, map_account, is_balance_sheet
 
     content = await file.read()
     filename = file.filename or "accounting.xlsx"
@@ -3329,9 +3329,8 @@ async def upload_financial_data(
                 # Name-based fallback
                 if debit_cat == "other" and description:
                     debit_cat = _categorize_by_name(description)
-                # For P&L: debit to expense account = expense (positive)
-                # For BS: debit to asset/bank = asset increase (skip for P&L)
-                if debit_cat not in ("bank", "current_assets", "fixed_assets", "equity", "liabilities"):
+                # Skip balance sheet items — only P&L entries
+                if not is_balance_sheet(debit_cat):
                     entry = FinancialEntry(
                         dataset_id=dataset.id, project_id=project_id,
                         account_number=debit_acct, account_name=description or f"Account {debit_acct}",
@@ -3346,9 +3345,8 @@ async def upload_financial_data(
                 credit_cat = map_account(credit_acct, chart_type)
                 if credit_cat == "other" and description:
                     credit_cat = _categorize_by_name(description)
-                # For P&L: credit to revenue account = revenue (positive)
-                # For BS: credit to equity/liability = skip for P&L
-                if credit_cat not in ("bank", "current_assets", "fixed_assets", "equity", "liabilities"):
+                # Skip balance sheet items — only P&L entries
+                if not is_balance_sheet(credit_cat):
                     entry = FinancialEntry(
                         dataset_id=dataset.id, project_id=project_id,
                         account_number=credit_acct, account_name=description or f"Account {credit_acct}",
@@ -3387,7 +3385,7 @@ async def upload_financial_data(
             if category == "other":
                 category = _categorize_by_name(acct_name)
             # Skip balance sheet items for P&L analysis
-            if category in ("bank", "current_assets", "fixed_assets", "equity", "liabilities"):
+            if is_balance_sheet(category):
                 continue
             for pc in period_cols:
                 try:

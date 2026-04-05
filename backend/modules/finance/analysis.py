@@ -114,6 +114,7 @@ def compute_key_metrics(entries: list[dict]) -> list[dict]:
     cogs = totals.get("cogs", 0)
     personnel = totals.get("personnel", 0)
     opex = totals.get("opex", 0)
+    rent = totals.get("rent", 0)
     depreciation = totals.get("depreciation", 0)
     interest = totals.get("interest", 0)
     tax = totals.get("tax", 0)
@@ -131,12 +132,14 @@ def compute_key_metrics(entries: list[dict]) -> list[dict]:
     cogs_abs = abs(cogs)
     personnel_abs = abs(personnel)
     opex_abs = abs(opex)
+    rent_abs = abs(rent)
     depreciation_abs = abs(depreciation)
     interest_abs = abs(interest)
     tax_abs = abs(tax)
 
     gross_profit = revenue - cogs_abs
-    ebitda = gross_profit - personnel_abs - opex_abs
+    # EBITDA = Revenue - COGS - Personnel - OpEx - Rent (all operating costs except D&A, interest, tax)
+    ebitda = gross_profit - personnel_abs - opex_abs - rent_abs
     ebit = ebitda - depreciation_abs
     net_income = ebit - interest_abs - tax_abs
 
@@ -154,8 +157,8 @@ def compute_key_metrics(entries: list[dict]) -> list[dict]:
         metrics.append({"key": "net_margin", "label": "Net Margin", "value": round((net_income / revenue) * 100, 1), "unit": "%", "description": "Net income as % of revenue"})
         if personnel_abs > 0:
             metrics.append({"key": "personnel_ratio", "label": "Personnel Ratio", "value": round((personnel_abs / revenue) * 100, 1), "unit": "%", "description": "Personnel costs as % of revenue"})
-        if opex_abs > 0:
-            metrics.append({"key": "opex_ratio", "label": "OpEx Ratio", "value": round((opex_abs / revenue) * 100, 1), "unit": "%", "description": "Operating expenses as % of revenue"})
+        if opex_abs + rent_abs > 0:
+            metrics.append({"key": "opex_ratio", "label": "OpEx Ratio", "value": round(((opex_abs + rent_abs) / revenue) * 100, 1), "unit": "%", "description": "Operating expenses + rent as % of revenue"})
     else:
         # No revenue detected — show absolute totals
         metrics.append({"key": "revenue_total", "label": "Total Revenue", "value": 0, "unit": "€", "description": "No revenue category detected"})
