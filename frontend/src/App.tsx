@@ -36,19 +36,24 @@ const queryClient = new QueryClient();
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const isVerified = useAuthStore((s) => s.user?.is_verified);
+  const user = useAuthStore((s) => s.user);
+  const userLoaded = useAuthStore((s) => s.userLoaded);
   if (!isAuthenticated) return <Navigate to="/signin" />;
-  if (isVerified === false) return <Navigate to="/verify-pending" />;
+  // Wait for user data to load before checking verification
+  if (!userLoaded) return null;
+  if (user?.is_verified === false) return <Navigate to="/verify-pending" />;
   return <>{children}</>;
 }
 
 function RequireAuthAndPerspective({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const isVerified = useAuthStore((s) => s.user?.is_verified);
-  const perspective = useAuthStore((s) => s.user?.perspective);
+  const user = useAuthStore((s) => s.user);
+  const userLoaded = useAuthStore((s) => s.userLoaded);
   if (!isAuthenticated) return <Navigate to="/signin" />;
-  if (isVerified === false) return <Navigate to="/verify-pending" />;
-  if (!perspective) return <Navigate to="/role" />;
+  // Wait for user data to load before checking perspective
+  if (!userLoaded) return null;
+  if (user?.is_verified === false) return <Navigate to="/verify-pending" />;
+  if (!user?.perspective) return <Navigate to="/role" />;
   return <>{children}</>;
 }
 

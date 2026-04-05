@@ -16,6 +16,7 @@ import {
 interface AuthStore {
   user: { id: string; email: string; name: string; role: string; perspective: string | null; is_verified?: boolean } | null;
   isAuthenticated: boolean;
+  userLoaded: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   googleLogin: (googleToken: string) => Promise<void>;
@@ -32,6 +33,7 @@ const DEMO_TOKEN = 'demo-token';
 export const useAuthStore = create<AuthStore>((set, get) => ({
   user: null,
   isAuthenticated: !!localStorage.getItem('aidd_token'),
+  userLoaded: false,
   login: async (email, password) => {
     // Simple offline demo login (works without backend).
     if (email === DEMO_EMAIL && password === DEMO_PASSWORD) {
@@ -69,22 +71,22 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   loadUser: async () => {
     const token = localStorage.getItem('aidd_token');
     if (!token) {
-      set({ user: null, isAuthenticated: false });
+      set({ user: null, isAuthenticated: false, userLoaded: true });
       return;
     }
     if (token === DEMO_TOKEN) {
       set({
         user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'admin', perspective: 'vc_analyst' },
-        isAuthenticated: true,
+        isAuthenticated: true, userLoaded: true,
       });
       return;
     }
     try {
       const u = await apiMe();
-      set({ user: u, isAuthenticated: true });
+      set({ user: u, isAuthenticated: true, userLoaded: true });
     } catch {
       localStorage.removeItem('aidd_token');
-      set({ user: null, isAuthenticated: false });
+      set({ user: null, isAuthenticated: false, userLoaded: true });
     }
   },
   logout: () => {
