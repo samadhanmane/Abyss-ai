@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 import { useAuthStore, useAnalysisStore } from '@/store/analysisStore';
 import { useNavigate } from 'react-router-dom';
 import { apiGetSummary, apiSaveSummary, apiGenerateSummary } from '@/api/client';
@@ -21,19 +22,6 @@ export default function TopBar({ className = '', chatRef, onMenuToggle }: Props)
   const [summaryText, setSummaryText] = useState('');
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [showSummaryEditor, setShowSummaryEditor] = useState(false);
-
-  // Theme toggle
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    return (document.documentElement.getAttribute('data-theme') as 'light') || 'dark';
-  });
-
-  const toggleTheme = useCallback(() => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    document.documentElement.setAttribute('data-theme', next);
-    document.documentElement.style.colorScheme = next;
-    localStorage.setItem('aidd_theme', next);
-  }, [theme]);
 
   // PDF export
   const [exporting, setExporting] = useState(false);
@@ -310,23 +298,7 @@ export default function TopBar({ className = '', chatRef, onMenuToggle }: Props)
       </div>
 
       <div className="flex items-center gap-1.5 md:gap-3 shrink-0">
-        {/* Theme toggle */}
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="glass pressable rounded-full w-8 h-8 md:w-9 md:h-9 flex items-center justify-center hover:bg-[rgba(0,180,216,0.10)]"
-          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-        >
-          {theme === 'dark' ? (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-mid)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
-            </svg>
-          ) : (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-mid)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
-            </svg>
-          )}
-        </button>
+        <ThemeToggle />
 
         <button
           type="button"

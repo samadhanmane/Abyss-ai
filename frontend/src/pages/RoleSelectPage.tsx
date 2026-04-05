@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/analysisStore';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 
 const ICON = (d: string) => (
   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -85,7 +86,10 @@ export default function RoleSelectPage() {
     <div className="min-h-screen flex flex-col relative">
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
         <AbyssLogo size="sm" />
-        <span className="text-sm" style={{ color: 'var(--text-mid)' }}>{user?.name}</span>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <span className="text-sm" style={{ color: 'var(--text-mid)' }}>{user?.name}</span>
+        </div>
       </header>
 
       <main className="relative z-10 flex-1 flex flex-col items-center px-4 pt-8 pb-12">

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { apiVerifyEmail } from '@/api/client';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 
 export default function VerifyEmailPage() {
   const [params] = useSearchParams();
@@ -25,6 +26,7 @@ export default function VerifyEmailPage() {
     <div style={{ position: 'relative', zIndex: 1 }} className="min-h-screen flex flex-col">
       <header className="relative z-10 flex items-center px-8 h-14">
         <Link to="/"><AbyssLogo size="sm" /></Link>
+        <ThemeToggle />
       </header>
 
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 pb-16">

@@ -3,6 +3,7 @@ import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { apiResetPassword } from '@/api/client';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 
 const inputStyle = {
   background: 'rgba(22,28,36,0.80)',
@@ -70,9 +71,10 @@ export default function ResetPasswordPage() {
     <div style={{ position: 'relative', zIndex: 1 }} className="min-h-screen flex flex-col">
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
         <Link to="/"><AbyssLogo size="sm" /></Link>
-        <Link to="/signin" className="glass pressable rounded-full px-5 py-2 text-[13px] font-medium text-doc-text-secondary hover:border-[rgba(0,180,216,0.40)]">
-          Sign in
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <Link to="/signin" className="glass pressable rounded-full px-5 py-2 text-[13px] font-medium text-doc-text-secondary">Sign in</Link>
+        </div>
       </header>
 
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 pb-16">

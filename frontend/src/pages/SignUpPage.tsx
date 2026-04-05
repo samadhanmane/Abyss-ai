@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Check } from 'lucide-react';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 import GoogleSignInButton from '@/components/ui/GoogleSignInButton';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -100,13 +101,12 @@ export default function SignUpPage() {
         {/* Top bar */}
         <header className="relative z-10 flex items-center justify-between px-8 h-14" style={{ background: 'transparent' }}>
         <Link to="/"><AbyssLogo size="sm" /></Link>
-        <Link
-          to="/signin"
-          className="glass pressable rounded-full px-5 py-2 text-[13px] font-medium text-doc-text-secondary
-            hover:border-[rgba(0,180,216,0.40)] hover:bg-[rgba(0,180,216,0.12)]"
-        >
-          Sign in
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <Link to="/signin" className="glass pressable rounded-full px-5 py-2 text-[13px] font-medium text-doc-text-secondary hover:border-[rgba(0,180,216,0.40)] hover:bg-[rgba(0,180,216,0.12)]">
+            Sign in
+          </Link>
+        </div>
         </header>
 
         {/* Main */}

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/store/analysisStore';
 import { apiGetStandards, apiGetUserInsights, apiGenerateInsights, apiDeleteKnowledgeEntry, type KnowledgeEntryInfo } from '@/api/client';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 
 const CATEGORIES = [
   { value: '', label: 'All' },
@@ -69,11 +70,11 @@ export default function KnowledgePage() {
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between px-6 md:px-8 h-14">
         <Link to="/projects"><AbyssLogo size="sm" /></Link>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeToggle />
           <Link to="/projects" className="glass pressable rounded-full px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary">
             Projects
           </Link>
-          <span className="text-[12px]" style={{ color: 'var(--text-abyss)' }}>{user?.name}</span>
         </div>
       </header>
 

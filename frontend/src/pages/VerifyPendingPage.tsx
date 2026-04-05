@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/store/analysisStore';
 import { apiResendVerification } from '@/api/client';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 
 export default function VerifyPendingPage() {
   const { user, logout } = useAuthStore();
@@ -23,9 +24,12 @@ export default function VerifyPendingPage() {
     <div style={{ position: 'relative', zIndex: 1 }} className="min-h-screen flex flex-col">
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
         <AbyssLogo size="sm" />
-        <button onClick={logout} className="glass pressable rounded-full px-5 py-2 text-[13px] font-medium text-doc-text-secondary">
-          Sign out
-        </button>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <button onClick={logout} className="glass pressable rounded-full px-5 py-2 text-[13px] font-medium text-doc-text-secondary">
+            Sign out
+          </button>
+        </div>
       </header>
 
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 pb-16">

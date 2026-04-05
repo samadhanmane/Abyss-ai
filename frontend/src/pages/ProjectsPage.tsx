@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { PlusIcon, PencilIcon, TrashIcon, CheckIcon, XMarkIcon } from '@heroicons/react/20/solid';
 import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 import { apiUpdateProject, apiDeleteProject, apiGetMyInvites, apiAcceptInvite, apiDeclineInvite, type Project, type ProjectInvite } from '@/api/client';
 
 export default function ProjectsPage() {
@@ -95,6 +96,7 @@ export default function ProjectsPage() {
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
         <AbyssLogo size="sm" />
         <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeToggle />
           <button
             onClick={() => navigate('/insights')}
             className="glass pressable rounded-full px-3 sm:px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary flex items-center gap-1.5"

@@ -6,6 +6,7 @@ import {
   type UsageAnalytics, type CorrectionPatterns, type Recommendation,
 } from '@/api/client';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 
 const PRIORITY_STYLE: Record<string, { bg: string; border: string; color: string; dot: string }> = {
   high: { bg: 'rgba(255,80,80,0.06)', border: 'rgba(255,80,80,0.18)', color: '#ff6b6b', dot: '#ff6b6b' },
@@ -35,7 +36,8 @@ export default function InsightsPage() {
     <div style={{ position: 'relative', zIndex: 1 }} className="min-h-screen flex flex-col">
       <header className="relative z-10 flex items-center justify-between px-6 md:px-8 h-14">
         <Link to="/projects"><AbyssLogo size="sm" /></Link>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeToggle />
           <Link to="/knowledge" className="glass pressable rounded-full px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary">
             Knowledge
           </Link>
