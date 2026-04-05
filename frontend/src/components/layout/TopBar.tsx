@@ -269,7 +269,7 @@ export default function TopBar({ className = '', chatRef, onMenuToggle }: Props)
     <>
     <header
       className={`glass-deep sticky top-0 z-30 px-3 md:px-6 flex items-center justify-between ${className}`}
-      style={{ borderBottom: '1px solid var(--glass-border)', minHeight: 48 }}
+      style={{ borderBottom: '1px solid var(--glass-border-soft)', minHeight: 48 }}
     >
       <div className="flex items-center gap-2 min-w-0">
         {/* Hamburger — mobile only */}

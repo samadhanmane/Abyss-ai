@@ -212,7 +212,7 @@ export default function NavSidebar({ mobileOpen, onClose }: Props) {
       {/* Desktop sidebar */}
       <aside
         className="fixed left-0 top-0 h-full z-20 hidden lg:flex flex-col"
-        style={{ width: 220, background: 'var(--glass-bg)', borderRight: '1px solid var(--glass-border)', backdropFilter: 'blur(24px) saturate(140%)', WebkitBackdropFilter: 'blur(24px) saturate(140%)' }}
+        style={{ width: 220, background: 'var(--glass-bg)', borderRight: '1px solid var(--glass-border)' }}
       >
         {sidebarContent}
       </aside>
@@ -233,8 +233,6 @@ export default function NavSidebar({ mobileOpen, onClose }: Props) {
           width: 280,
           background: 'var(--glass-deep)',
           borderRight: '1px solid var(--glass-border)',
-          backdropFilter: 'blur(28px) saturate(140%)',
-          WebkitBackdropFilter: 'blur(28px) saturate(140%)',
           boxShadow: mobileOpen ? '4px 0 32px rgba(0,0,0,0.5)' : 'none',
           transform: mobileOpen ? 'translateX(0)' : 'translateX(-100%)',
         }}
