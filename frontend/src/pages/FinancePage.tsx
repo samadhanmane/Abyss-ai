@@ -91,12 +91,13 @@ export default function FinancePage() {
   const fmt = (n: number, unit?: string) => {
     if (unit === '%') return `${n}%`;
     if (Math.abs(n) >= 1_000_000) return `€${(n / 1_000_000).toFixed(1)}M`;
-    if (Math.abs(n) >= 1_000) return `€${(n / 1_000).toFixed(0)}K`;
+    if (Math.abs(n) >= 10_000) return `€${(n / 1_000).toFixed(1)}K`;
+    if (Math.abs(n) >= 1_000) return `€${(n / 1_000).toFixed(1)}K`;
     return `€${n.toFixed(0)}`;
   };
 
   const catEntries = variance ? Object.entries(variance).filter(([k]) =>
-    ['revenue', 'cogs', 'personnel', 'opex', 'depreciation', 'interest', 'tax'].includes(k)
+    ['revenue', 'cogs', 'personnel', 'opex', 'depreciation', 'rent', 'interest', 'tax'].includes(k)
   ) : [];
 
   const activeCat = selectedCat && variance?.[selectedCat] ? variance[selectedCat] : null;

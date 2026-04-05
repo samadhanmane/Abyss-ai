@@ -3181,6 +3181,31 @@ async def delete_knowledge_entry(entry_id: str, user: User = Depends(get_current
 # FINANCE MODULE — Accounting Import & Variance Analysis
 # ══════════════════════════════════════════════════════
 
+def _categorize_by_name(name: str) -> str:
+    """Fallback: categorize by account name / description keywords."""
+    n = name.lower()
+    if any(k in n for k in ["umsatz", "erlös", "revenue", "sales", "ertrag", "honorar", "consulting", "development"]):
+        return "revenue"
+    if any(k in n for k in ["material", "wareneinsatz", "cogs", "cost of goods"]):
+        return "cogs"
+    if any(k in n for k in ["personal", "gehalt", "lohn", "salary", "personnel", "sozial"]):
+        return "personnel"
+    if any(k in n for k in ["abschreibung", "depreciation", "amortis"]):
+        return "depreciation"
+    if any(k in n for k in ["miete", "rent", "pacht", "office rent"]):
+        return "rent"
+    if any(k in n for k in ["zins", "interest", "finanz"]):
+        return "interest"
+    if any(k in n for k in ["steuer", "tax"]):
+        return "tax"
+    if any(k in n for k in ["supplies", "software", "subscription", "travel", "postage", "telecom",
+                             "büro", "reise", "porto", "telefon", "internet"]):
+        return "opex"
+    if any(k in n for k in ["capital", "kapital", "eigenkapital", "stammkapital"]):
+        return "equity"
+    return "other"
+
+
 @app.post("/api/finance/upload")
 async def upload_financial_data(
     project_id: str = Form(...),
@@ -3189,7 +3214,10 @@ async def upload_financial_data(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Upload accounting data (Excel/CSV). Auto-detects SKR03/SKR04 and maps accounts."""
+    """Upload accounting data (Excel/CSV). Supports two formats:
+    1. Journal entry format: rows are transactions with debit/credit account columns + amount
+    2. Account-per-row format: rows are accounts, columns are periods with amounts
+    """
     import pandas as pd
     import re as _re
     from backend.modules.finance.accounts import detect_chart_type, map_account
@@ -3197,7 +3225,6 @@ async def upload_financial_data(
     content = await file.read()
     filename = file.filename or "accounting.xlsx"
 
-    # Parse file
     import io as _io
     try:
         if filename.endswith(".csv") or filename.endswith(".tsv"):
@@ -3211,100 +3238,30 @@ async def upload_financial_data(
     if df.empty:
         raise HTTPException(400, "File is empty")
 
-    # Normalize column names
     df.columns = [str(c).strip().lower() for c in df.columns]
+    cols_lower = [c.lower() for c in df.columns]
 
-    # ── Step 1: Identify column roles ──
-    account_col = None
-    name_col = None
-    period_cols = []
-    skip_cols = set()
+    # ── Detect format: Journal Entry vs Account-per-Row ──
+    has_debit_col = any("debit" in c or "soll" in c for c in cols_lower)
+    has_credit_col = any("credit" in c or "haben" in c for c in cols_lower)
+    has_amount_col = any(c in ("amount", "betrag", "value", "sum", "summe") for c in cols_lower)
+    has_period_col = any(c in ("period", "periode", "monat", "month", "date", "datum") for c in cols_lower)
 
-    # Find account number column
+    is_journal_format = (has_debit_col and has_credit_col) or (has_amount_col and has_period_col)
+
+    # ── Collect all account numbers for chart type detection ──
+    all_account_nums = []
     for c in df.columns:
         cl = c.lower()
-        if any(k in cl for k in ["konto", "account", "acct", "kontonr", "kto"]):
-            account_col = c
-            skip_cols.add(c)
-            break
+        if any(k in cl for k in ["debit", "credit", "soll", "haben", "konto", "account"]):
+            for v in df[c].dropna().astype(str):
+                v = v.strip().split('.')[0]
+                if v.isdigit() and len(v) >= 3:
+                    all_account_nums.append(v)
 
-    # Find account name/description column
-    for c in df.columns:
-        if c in skip_cols:
-            continue
-        cl = c.lower()
-        if any(k in cl for k in ["bezeichnung", "name", "description", "text", "label", "beschreibung"]):
-            name_col = c
-            skip_cols.add(c)
-            break
+    chart_type = detect_chart_type(all_account_nums) if all_account_nums else "custom"
 
-    # If no name column found, use first text column
-    if not name_col:
-        for c in df.columns:
-            if c not in skip_cols and df[c].dtype == 'object':
-                name_col = c
-                skip_cols.add(c)
-                break
-
-    # Find period columns — ONLY columns whose names look like dates/periods
-    # NOT just any numeric column (that catches totals, IDs, etc.)
-    date_patterns = [
-        r'^\d{4}[-/]\d{2}$',        # 2024-01, 2024/01
-        r'^\d{4}$',                   # 2024
-        r'^\d{4}[-/]q[1-4]$',        # 2024-Q1
-        r'^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)',  # Jan 2024
-        r'^(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)',  # German
-        r'^\d{2}[-/]\d{4}$',         # 01/2024
-        r'^q[1-4][-/ ]\d{4}$',       # Q1 2024
-    ]
-
-    for c in df.columns:
-        if c in skip_cols:
-            continue
-        cl = c.lower().strip()
-        # Skip columns that are clearly not periods
-        if any(k in cl for k in ["total", "summe", "gesamt", "saldo", "balance", "diff", "nr", "id", "type", "typ"]):
-            skip_cols.add(c)
-            continue
-        # Check if column name matches a date pattern
-        if any(_re.match(p, cl) for p in date_patterns):
-            period_cols.append(c)
-            continue
-        # Check for year-like columns (e.g. "2023", "2024")
-        if cl.isdigit() and 2000 <= int(cl) <= 2040:
-            period_cols.append(c)
-            continue
-
-    # If no period columns found by name, try columns with "20" in name (year-like)
-    if not period_cols:
-        for c in df.columns:
-            if c in skip_cols:
-                continue
-            if "20" in c and df[c].dtype in ('float64', 'int64', 'float32', 'int32'):
-                period_cols.append(c)
-
-    # Last resort: if still none, use numeric columns that aren't the account column
-    if not period_cols:
-        for c in df.columns:
-            if c in skip_cols:
-                continue
-            if df[c].dtype in ('float64', 'int64', 'float32', 'int32'):
-                # Skip if values look like account numbers (small integers, all unique)
-                vals = df[c].dropna()
-                if len(vals) > 0 and vals.nunique() == len(vals) and vals.max() < 100000:
-                    continue
-                period_cols.append(c)
-
-    if not period_cols:
-        raise HTTPException(400, "Could not detect period/amount columns. Name your columns with dates like '2024-01', '2024', 'Jan 2024', etc.")
-
-    # ── Step 2: Detect chart type ──
-    account_numbers = []
-    if account_col:
-        account_numbers = [str(v).strip().split('.')[0] for v in df[account_col].dropna().astype(str) if str(v).strip() not in ('nan', '')]
-    chart_type = detect_chart_type(account_numbers) if account_numbers else "custom"
-
-    # ── Step 3: Create dataset ──
+    # ── Create dataset ──
     dataset = FinancialDataset(
         project_id=project_id,
         filename=filename,
@@ -3317,47 +3274,130 @@ async def upload_financial_data(
     await db.flush()
     await db.refresh(dataset)
 
-    # ── Step 4: Parse entries ──
     entries_created = 0
     periods_seen = set()
-    for _, row in df.iterrows():
-        acct_num = str(row.get(account_col, "")).strip().split('.')[0] if account_col else ""
-        acct_name = str(row.get(name_col, acct_num)).strip() if name_col else acct_num
-        if not acct_name or acct_name == "nan" or acct_name == "":
-            continue
 
-        category = map_account(acct_num, chart_type) if acct_num and acct_num not in ("nan", "") else "other"
+    if is_journal_format:
+        # ── JOURNAL ENTRY FORMAT ──
+        # Each row is a transaction. Find: period col, amount col, debit/credit account cols, description col
+        period_col = next((c for c in df.columns if c in ("period", "periode", "monat", "month")), None)
+        if not period_col:
+            period_col = next((c for c in df.columns if c in ("date", "datum")), None)
+        amount_col = next((c for c in df.columns if c in ("amount", "betrag", "value", "sum", "summe")), None)
+        desc_col = next((c for c in df.columns if any(k in c for k in ["description", "beschreibung", "text", "bezeichnung", "buchungstext"])), None)
 
-        # If account number-based mapping failed, try name-based categorization
-        if category == "other" and acct_name:
-            name_lower = acct_name.lower()
-            if any(k in name_lower for k in ["umsatz", "erlös", "revenue", "sales", "ertrag"]):
-                category = "revenue"
-            elif any(k in name_lower for k in ["material", "wareneinsatz", "cogs", "cost of"]):
-                category = "cogs"
-            elif any(k in name_lower for k in ["personal", "gehalt", "lohn", "salary", "personnel", "sozial"]):
-                category = "personnel"
-            elif any(k in name_lower for k in ["abschreibung", "depreciation", "amortis"]):
-                category = "depreciation"
-            elif any(k in name_lower for k in ["miete", "rent", "pacht"]):
-                category = "rent"
-            elif any(k in name_lower for k in ["zins", "interest", "finanz"]):
-                category = "interest"
-            elif any(k in name_lower for k in ["steuer", "tax"]):
-                category = "tax"
+        # Find debit and credit account columns (prefer SKR03 if available)
+        debit_col = None
+        credit_col = None
+        for c in df.columns:
+            cl = c.lower()
+            if "debit" in cl and "skr03" in cl: debit_col = c
+            elif "credit" in cl and "skr03" in cl: credit_col = c
+        if not debit_col:
+            for c in df.columns:
+                cl = c.lower()
+                if ("debit" in cl or "soll" in cl) and not debit_col: debit_col = c
+                elif ("credit" in cl or "haben" in cl) and not credit_col: credit_col = c
 
-        for pc in period_cols:
+        if not amount_col:
+            raise HTTPException(400, "Journal format detected but no 'Amount' column found")
+
+        for _, row in df.iterrows():
             try:
-                val = row[pc]
-                if pd.isna(val):
-                    continue
-                amount = float(val)
-                if amount == 0:
-                    continue
+                amount = float(row[amount_col]) if pd.notna(row.get(amount_col)) else 0.0
             except (ValueError, TypeError):
                 continue
-            period_label = str(pc).strip()
-            periods_seen.add(period_label)
+            if amount == 0:
+                continue
+
+            # Get period
+            if period_col and pd.notna(row.get(period_col)):
+                period_val = str(row[period_col]).strip()
+                # If it's a full date like "2023-10-01", extract "2023-10"
+                if len(period_val) >= 7:
+                    period_val = period_val[:7]
+            else:
+                period_val = "unknown"
+            periods_seen.add(period_val)
+
+            description = str(row.get(desc_col, "")).strip() if desc_col else ""
+
+            # Process DEBIT side (money goes INTO this account)
+            if debit_col and pd.notna(row.get(debit_col)):
+                debit_acct = str(int(float(row[debit_col]))) if isinstance(row[debit_col], (int, float)) else str(row[debit_col]).strip().split('.')[0]
+                debit_cat = map_account(debit_acct, chart_type)
+                # Name-based fallback
+                if debit_cat == "other" and description:
+                    debit_cat = _categorize_by_name(description)
+                # For P&L: debit to expense account = expense (positive)
+                # For BS: debit to asset/bank = asset increase (skip for P&L)
+                if debit_cat not in ("bank", "current_assets", "fixed_assets", "equity", "liabilities"):
+                    entry = FinancialEntry(
+                        dataset_id=dataset.id, project_id=project_id,
+                        account_number=debit_acct, account_name=description or f"Account {debit_acct}",
+                        category=debit_cat, period=period_val, amount=amount, currency=currency,
+                    )
+                    db.add(entry)
+                    entries_created += 1
+
+            # Process CREDIT side (money comes FROM this account)
+            if credit_col and pd.notna(row.get(credit_col)):
+                credit_acct = str(int(float(row[credit_col]))) if isinstance(row[credit_col], (int, float)) else str(row[credit_col]).strip().split('.')[0]
+                credit_cat = map_account(credit_acct, chart_type)
+                if credit_cat == "other" and description:
+                    credit_cat = _categorize_by_name(description)
+                # For P&L: credit to revenue account = revenue (positive)
+                # For BS: credit to equity/liability = skip for P&L
+                if credit_cat not in ("bank", "current_assets", "fixed_assets", "equity", "liabilities"):
+                    entry = FinancialEntry(
+                        dataset_id=dataset.id, project_id=project_id,
+                        account_number=credit_acct, account_name=description or f"Account {credit_acct}",
+                        category=credit_cat, period=period_val, amount=amount, currency=currency,
+                    )
+                    db.add(entry)
+                    entries_created += 1
+
+    else:
+        # ── ACCOUNT-PER-ROW FORMAT ──
+        # Rows are accounts, columns are periods
+        account_col = next((c for c in df.columns if any(k in c for k in ["konto", "account", "acct", "kontonr", "kto"])), None)
+        name_col = next((c for c in df.columns if any(k in c for k in ["bezeichnung", "name", "description", "text", "label"])), None)
+        if not name_col:
+            for c in df.columns:
+                if c != account_col and df[c].dtype == 'object':
+                    name_col = c
+                    break
+
+        skip = {account_col, name_col} - {None}
+        date_patterns = [r'^\d{4}[-/]\d{2}$', r'^\d{4}$', r'^\d{4}[-/]q[1-4]$',
+                         r'^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)', r'^\d{2}[-/]\d{4}$']
+        period_cols = [c for c in df.columns if c not in skip and any(_re.match(p, c.lower().strip()) for p in date_patterns)]
+        if not period_cols:
+            period_cols = [c for c in df.columns if c not in skip and c.lower().strip().isdigit() and 2000 <= int(c.lower().strip()) <= 2040]
+        if not period_cols:
+            period_cols = [c for c in df.columns if c not in skip and df[c].dtype in ('float64', 'int64', 'float32', 'int32')
+                          and not any(k in c.lower() for k in ["total", "summe", "nr", "id"])]
+
+        for _, row in df.iterrows():
+            acct_num = str(row.get(account_col, "")).strip().split('.')[0] if account_col else ""
+            acct_name = str(row.get(name_col, acct_num)).strip() if name_col else acct_num
+            if not acct_name or acct_name in ("nan", ""):
+                continue
+            category = map_account(acct_num, chart_type) if acct_num and acct_num not in ("nan", "") else "other"
+            if category == "other":
+                category = _categorize_by_name(acct_name)
+            # Skip balance sheet items for P&L analysis
+            if category in ("bank", "current_assets", "fixed_assets", "equity", "liabilities"):
+                continue
+            for pc in period_cols:
+                try:
+                    val = row[pc]
+                    if pd.isna(val): continue
+                    amount = float(val)
+                    if amount == 0: continue
+                except (ValueError, TypeError):
+                    continue
+                periods_seen.add(str(pc).strip())
 
             entry = FinancialEntry(
                 dataset_id=dataset.id,
