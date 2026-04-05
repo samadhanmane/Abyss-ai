@@ -282,10 +282,14 @@ async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
             hashed_password=hash_pw(os.urandom(32).hex()),  # random password for OAuth users
             full_name=name,
             role=UserRole.BUY_SIDE_COMMERCIAL,
+            is_verified=True,  # Google already verified the email
         )
         db.add(user)
         await db.flush()
         await db.refresh(user)
+    elif not user.is_verified:
+        user.is_verified = True  # Google login verifies email
+        await db.flush()
 
     token = create_token({"sub": str(user.id), "role": user.role.value})
     return {

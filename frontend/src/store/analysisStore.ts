@@ -14,7 +14,7 @@ import {
 /* ── Auth Store ─────────────────────────────────────── */
 
 interface AuthStore {
-  user: { id: string; email: string; name: string; role: string; perspective: string | null } | null;
+  user: { id: string; email: string; name: string; role: string; perspective: string | null; is_verified?: boolean } | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;

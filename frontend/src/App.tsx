@@ -15,6 +15,7 @@ import SignUpPage from "./pages/SignUpPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
+import VerifyPendingPage from "./pages/VerifyPendingPage";
 
 // App pages
 import RoleSelectPage from "./pages/RoleSelectPage";
@@ -35,14 +36,18 @@ const queryClient = new QueryClient();
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isVerified = useAuthStore((s) => s.user?.is_verified);
   if (!isAuthenticated) return <Navigate to="/signin" />;
+  if (isVerified === false) return <Navigate to="/verify-pending" />;
   return <>{children}</>;
 }
 
 function RequireAuthAndPerspective({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isVerified = useAuthStore((s) => s.user?.is_verified);
   const perspective = useAuthStore((s) => s.user?.perspective);
   if (!isAuthenticated) return <Navigate to="/signin" />;
+  if (isVerified === false) return <Navigate to="/verify-pending" />;
   if (!perspective) return <Navigate to="/role" />;
   return <>{children}</>;
 }
@@ -72,6 +77,7 @@ function AppInner() {
           <Route path="/signin" element={<SignInPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/verify-pending" element={<VerifyPendingPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 

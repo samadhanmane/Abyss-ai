@@ -88,7 +88,7 @@ export default function SignUpPage() {
     setApiError('');
     try {
       await doRegister(_data.name, _data.email, _data.password);
-      navigate('/role'); // New users always pick perspective first
+      navigate('/verify-pending'); // Must verify email before using app
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Registration failed');
     }

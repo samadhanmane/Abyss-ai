@@ -33,6 +33,10 @@ export default function SignInPage() {
     try {
       await login(_data.email, _data.password);
       const user = useAuthStore.getState().user;
+      if (user?.is_verified === false) {
+        navigate('/verify-pending');
+        return;
+      }
       navigate(user?.perspective ? '/projects' : '/role');
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Sign in failed');
