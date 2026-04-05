@@ -18,6 +18,8 @@ const NAV_ITEMS = [
     icon: 'M4 7h16M4 12h16M4 17h10' },
   { path: '/dataroom', label: 'Data Room', feature: 'dataroom',
     icon: 'M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z' },
+  { path: '/finance', label: 'Finance', feature: 'analysis',
+    icon: 'M18 20V10M12 20V4M6 20v-6' },
   { path: '/audit', label: 'Audit', feature: 'audit',
     icon: 'M22 11.08V12a10 10 0 11-5.93-9.14' },
   { path: '/upload', label: 'Upload', feature: 'upload',

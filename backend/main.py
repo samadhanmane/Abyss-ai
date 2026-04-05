@@ -30,7 +30,8 @@ from backend.core.models import (
     Conversation, Query, QueryStatus, PipelineStep, AuditLog,
     RequestItem, RequestStatus, Workstream, Folder,
     DDTestResult, TestRoutine, ProjectInvite, InviteStatus,
-    PlanningSession, AuditResult as AuditResultModel
+    PlanningSession, AuditResult as AuditResultModel,
+    FinancialDataset, FinancialEntry
 )
 
 settings = get_settings()
@@ -2761,6 +2762,214 @@ Example: ["What is the total revenue for 2024?", "Are there any related-party tr
         "What are the main risk factors?",
         "What financial metrics stand out?",
     ]}
+
+
+# ══════════════════════════════════════════════════════
+# FINANCE MODULE — Accounting Import & Variance Analysis
+# ══════════════════════════════════════════════════════
+
+@app.post("/api/finance/upload")
+async def upload_financial_data(
+    project_id: str = Form(...),
+    file: UploadFile = File(...),
+    currency: str = Form("EUR"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upload accounting data (Excel/CSV). Auto-detects SKR03/SKR04 and maps accounts."""
+    import pandas as pd
+    from backend.modules.finance.accounts import detect_chart_type, map_account
+
+    content = await file.read()
+    filename = file.filename or "accounting.xlsx"
+
+    # Parse file
+    import io as _io
+    try:
+        if filename.endswith(".csv") or filename.endswith(".tsv"):
+            sep = "\t" if filename.endswith(".tsv") else ","
+            df = pd.read_csv(_io.BytesIO(content), sep=sep)
+        else:
+            df = pd.read_excel(_io.BytesIO(content))
+    except Exception as e:
+        raise HTTPException(400, f"Failed to parse file: {e}")
+
+    if df.empty:
+        raise HTTPException(400, "File is empty")
+
+    # Normalize column names
+    df.columns = [str(c).strip().lower() for c in df.columns]
+
+    # Try to identify columns
+    account_col = next((c for c in df.columns if any(k in c for k in ["konto", "account", "acct", "kontonr"])), None)
+    name_col = next((c for c in df.columns if any(k in c for k in ["bezeichnung", "name", "description", "text"])), None)
+
+    # Detect period columns (month columns like "2024-01", "Jan 2024", or just numbers)
+    period_cols = []
+    for c in df.columns:
+        if c in (account_col, name_col):
+            continue
+        # Check if column looks like a period or has numeric data
+        if any(k in c for k in ["20", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]):
+            period_cols.append(c)
+        elif df[c].dtype in ('float64', 'int64', 'float32', 'int32'):
+            period_cols.append(c)
+
+    if not period_cols:
+        raise HTTPException(400, "Could not detect period/amount columns. Ensure your file has date or numeric columns.")
+
+    if not name_col:
+        # Use first text column as name
+        for c in df.columns:
+            if c not in period_cols and c != account_col and df[c].dtype == 'object':
+                name_col = c
+                break
+
+    # Detect chart type from account numbers
+    account_numbers = []
+    if account_col:
+        account_numbers = [str(v).strip() for v in df[account_col].dropna().astype(str)]
+    chart_type = detect_chart_type(account_numbers) if account_numbers else "custom"
+
+    # Create dataset record
+    dataset = FinancialDataset(
+        project_id=project_id,
+        filename=filename,
+        chart_type=chart_type,
+        currency=currency,
+        row_count=len(df),
+        uploaded_by=user.id,
+    )
+    db.add(dataset)
+    await db.flush()
+    await db.refresh(dataset)
+
+    # Parse entries
+    entries_created = 0
+    periods_seen = set()
+    for _, row in df.iterrows():
+        acct_num = str(row.get(account_col, "")).strip() if account_col else ""
+        acct_name = str(row.get(name_col, acct_num)).strip() if name_col else acct_num
+        if not acct_name or acct_name == "nan":
+            continue
+
+        category = map_account(acct_num, chart_type) if acct_num and acct_num != "nan" else "other"
+
+        for pc in period_cols:
+            try:
+                amount = float(row[pc]) if pd.notna(row[pc]) else 0.0
+            except (ValueError, TypeError):
+                continue
+            period_label = str(pc).strip()
+            periods_seen.add(period_label)
+
+            entry = FinancialEntry(
+                dataset_id=dataset.id,
+                project_id=project_id,
+                account_number=acct_num if acct_num != "nan" else None,
+                account_name=acct_name,
+                category=category,
+                period=period_label,
+                amount=amount,
+                currency=currency,
+            )
+            db.add(entry)
+            entries_created += 1
+
+    if periods_seen:
+        sorted_p = sorted(periods_seen)
+        dataset.date_range = f"{sorted_p[0]} to {sorted_p[-1]}"
+
+    await db.flush()
+
+    return {
+        "dataset_id": str(dataset.id),
+        "filename": filename,
+        "chart_type": chart_type,
+        "rows": len(df),
+        "entries_created": entries_created,
+        "periods": sorted(periods_seen),
+        "currency": currency,
+    }
+
+
+@app.get("/api/finance/datasets/{project_id}")
+async def list_financial_datasets(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """List all uploaded financial datasets for a project."""
+    result = await db.execute(
+        select(FinancialDataset).where(FinancialDataset.project_id == project_id)
+        .order_by(FinancialDataset.created_at.desc())
+    )
+    datasets = result.scalars().all()
+    return [
+        {
+            "id": str(d.id),
+            "filename": d.filename,
+            "chart_type": d.chart_type,
+            "currency": d.currency,
+            "row_count": d.row_count,
+            "date_range": d.date_range,
+            "created_at": d.created_at.isoformat() if d.created_at else None,
+        }
+        for d in datasets
+    ]
+
+
+@app.get("/api/finance/variance/{project_id}")
+async def get_variance_analysis(project_id: str, dataset_id: Optional[str] = None, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Run variance analysis (MoM, YoY) on financial data."""
+    from backend.modules.finance.analysis import compute_variance_analysis
+
+    query = select(FinancialEntry).where(FinancialEntry.project_id == project_id)
+    if dataset_id:
+        query = query.where(FinancialEntry.dataset_id == dataset_id)
+    result = await db.execute(query)
+    entries = result.scalars().all()
+
+    if not entries:
+        return {"status": "no_data", "message": "No financial data found. Upload an accounting file first."}
+
+    entry_dicts = [
+        {"account_name": e.account_name, "category": e.category, "period": e.period, "amount": e.amount}
+        for e in entries
+    ]
+
+    analysis = compute_variance_analysis(entry_dicts)
+    return {"status": "ok", **analysis}
+
+
+@app.get("/api/finance/metrics/{project_id}")
+async def get_financial_metrics(project_id: str, dataset_id: Optional[str] = None, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Compute key financial metrics (EBITDA margin, personnel ratio, etc.)."""
+    from backend.modules.finance.analysis import compute_key_metrics
+
+    query = select(FinancialEntry).where(FinancialEntry.project_id == project_id)
+    if dataset_id:
+        query = query.where(FinancialEntry.dataset_id == dataset_id)
+    result = await db.execute(query)
+    entries = result.scalars().all()
+
+    if not entries:
+        return {"status": "no_data", "metrics": []}
+
+    entry_dicts = [
+        {"account_name": e.account_name, "category": e.category, "period": e.period, "amount": e.amount}
+        for e in entries
+    ]
+
+    metrics = compute_key_metrics(entry_dicts)
+    return {"status": "ok", "metrics": metrics}
+
+
+@app.delete("/api/finance/datasets/{dataset_id}")
+async def delete_financial_dataset(dataset_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Delete a financial dataset and all its entries."""
+    await db.execute(select(FinancialEntry).where(FinancialEntry.dataset_id == dataset_id))
+    from sqlalchemy import delete as sql_delete
+    await db.execute(sql_delete(FinancialEntry).where(FinancialEntry.dataset_id == dataset_id))
+    await db.execute(sql_delete(FinancialDataset).where(FinancialDataset.id == dataset_id))
+    await db.flush()
+    return {"deleted": True}
 
 
 # ══════════════════════════════════════════════════════

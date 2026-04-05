@@ -27,6 +27,7 @@ import UploadPage2 from "./pages/UploadPage2";
 import AuditPage from "./pages/AuditPage";
 import PlanningPage from "./pages/PlanningPage";
 import AuditTrailPage from "./pages/AuditTrailPage";
+import FinancePage from "./pages/FinancePage";
 import TeamPage from "./pages/TeamPage";
 import PrivacyPage from "./pages/PrivacyPage";
 import NotFound from "./pages/NotFound";
@@ -96,6 +97,7 @@ function AppInner() {
           <Route path="/dataroom" element={<WithProjectLayout><DataRoomPage /></WithProjectLayout>} />
           <Route path="/planning" element={<WithProjectLayout><PlanningPage /></WithProjectLayout>} />
           <Route path="/audit" element={<WithProjectLayout><AuditPage /></WithProjectLayout>} />
+          <Route path="/finance" element={<WithProjectLayout><FinancePage /></WithProjectLayout>} />
           <Route path="/activity" element={<WithProjectLayout><AuditTrailPage /></WithProjectLayout>} />
           <Route path="/upload" element={<WithProjectLayout><UploadPage2 /></WithProjectLayout>} />
           <Route path="/team" element={<WithProjectLayout><TeamPage /></WithProjectLayout>} />

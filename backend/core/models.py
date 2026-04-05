@@ -363,6 +363,38 @@ class AuditLog(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
+# ── Financial Data ────────────────────────────────────
+
+class FinancialDataset(Base):
+    """A single uploaded accounting file (Excel/CSV) parsed into entries."""
+    __tablename__ = "financial_datasets"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    filename = Column(String(500), nullable=False)
+    chart_type = Column(String(20), nullable=True)   # skr03, skr04, custom, unknown
+    period_type = Column(String(20), default="monthly")  # monthly, quarterly, yearly
+    currency = Column(String(10), default="EUR")
+    row_count = Column(Integer, default=0)
+    date_range = Column(String(100), nullable=True)  # e.g. "2022-01 to 2025-12"
+    metadata_ = Column("metadata", JSON, default=dict)
+    uploaded_by = Column(GUID(), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+class FinancialEntry(Base):
+    """Individual line item from an accounting file."""
+    __tablename__ = "financial_entries"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    dataset_id = Column(GUID(), ForeignKey("financial_datasets.id"), nullable=False, index=True)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    account_number = Column(String(20), nullable=True)
+    account_name = Column(String(255), nullable=False)
+    category = Column(String(100), nullable=True)       # mapped category: revenue, cogs, personnel, etc.
+    period = Column(String(20), nullable=False)          # e.g. "2024-01", "2024-Q1", "2024"
+    amount = Column(Float, nullable=False, default=0.0)
+    currency = Column(String(10), default="EUR")
+
+
 # ── Project Invitations ──────────────────────────────
 
 # ── Planning Sessions ────────────────────────────────

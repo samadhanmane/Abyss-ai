@@ -759,6 +759,64 @@ export function getExportXlsxUrl(projectId: string): string {
   return `${base}/export/${projectId}/xlsx`;
 }
 
+// ── Finance Module ──────────────────────────────────
+
+export interface FinancialDatasetInfo {
+  id: string;
+  filename: string;
+  chart_type: string;
+  currency: string;
+  row_count: number;
+  date_range: string | null;
+  created_at: string | null;
+}
+
+export interface VarianceCategory {
+  total: number;
+  avg: number;
+  min: number;
+  max: number;
+  periods: Array<{ period: string; amount: number }>;
+  mom_changes: Array<{ from: string; to: string; prev: number; curr: number; change: number; pct: number }>;
+  yoy_changes: Array<{ period: string; prev_year_period: string; prev: number; curr: number; change: number; pct: number }>;
+  anomalies: Array<{ from: string; to: string; pct: number }>;
+  trend: string;
+}
+
+export interface FinancialMetric {
+  key: string;
+  label: string;
+  value: number;
+  unit: string;
+  description: string;
+}
+
+export async function apiUploadFinancialData(projectId: string, file: File, currency?: string): Promise<{ dataset_id: string; chart_type: string; entries_created: number; periods: string[] }> {
+  const fd = new FormData();
+  fd.append('project_id', projectId);
+  fd.append('file', file);
+  if (currency) fd.append('currency', currency);
+  return request('/finance/upload', { method: 'POST', body: fd });
+}
+
+export async function apiListFinancialDatasets(projectId: string): Promise<FinancialDatasetInfo[]> {
+  return request(`/finance/datasets/${projectId}`);
+}
+
+export async function apiGetVarianceAnalysis(projectId: string, datasetId?: string): Promise<{ status: string; periods?: string[]; categories?: Record<string, VarianceCategory> }> {
+  const q = datasetId ? `?dataset_id=${datasetId}` : '';
+  return request(`/finance/variance/${projectId}${q}`);
+}
+
+export async function apiGetFinancialMetrics(projectId: string, datasetId?: string): Promise<{ status: string; metrics: FinancialMetric[] }> {
+  const q = datasetId ? `?dataset_id=${datasetId}` : '';
+  return request(`/finance/metrics/${projectId}${q}`);
+}
+
+export async function apiDeleteFinancialDataset(datasetId: string): Promise<{ deleted: boolean }> {
+  return request(`/finance/datasets/${datasetId}`, { method: 'DELETE' });
+}
+
 // ── Audit Trail ─────────────────────────────────────
 
 export interface AuditLogEntry {
