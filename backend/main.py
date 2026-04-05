@@ -2198,6 +2198,24 @@ async def create_query(
     lang_row = lang_result.first()
     project_language = lang_row[0] if lang_row else 'en'
 
+    # Gather review feedback to improve AI — learn from rejections/edits
+    review_context = ""
+    recent_reviews = (await db.execute(
+        select(Query.original_question, Query.review_status, Query.review_note, Query.edited_answer)
+        .where(Query.project_id == req.project_id, Query.review_status.in_(["rejected", "edited"]))
+        .order_by(Query.reviewed_at.desc())
+        .limit(5)
+    )).all()
+    if recent_reviews:
+        feedback_lines = []
+        for r in recent_reviews:
+            if r.review_status == "rejected":
+                feedback_lines.append(f"- Question '{r.original_question[:60]}' was REJECTED{': ' + r.review_note if r.review_note else ''}")
+            elif r.review_status == "edited":
+                feedback_lines.append(f"- Question '{r.original_question[:60]}' was EDITED by reviewer{': ' + r.review_note if r.review_note else ''}")
+        if feedback_lines:
+            review_context = "\n\nREVIEWER FEEDBACK (learn from these corrections):\n" + "\n".join(feedback_lines)
+
     # Run the pipeline
     from backend.modules.agent.pipeline import run_pipeline
 
@@ -2205,7 +2223,7 @@ async def create_query(
         result = run_pipeline(
             query_id=str(query.id),
             project_id=req.project_id,
-            question=req.question,
+            question=req.question + review_context,
             user_role=user.perspective.value if user.perspective else "vc_analyst",
             attachment_ids=req.attachment_ids,
             language=project_language,

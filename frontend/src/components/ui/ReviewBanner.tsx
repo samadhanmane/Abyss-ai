@@ -1,22 +1,37 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { apiReviewQuery } from '@/api/client';
 
 interface Props {
-  /** Backend ID to call review API — pass queryId for Q&A, or null for local-only review */
+  /** Backend ID to call review API — pass queryId for Q&A */
   queryId?: string | null;
+  /** Unique key for localStorage persistence (for non-query reviews) */
+  storageKey?: string;
   /** Initial status */
   initialStatus?: string;
-  /** Called when status changes (for parent to track) */
+  /** Called when status changes */
   onStatusChange?: (status: string) => void;
 }
 
-const BASE = (import.meta as any).env?.VITE_API_URL ?? '/api';
-
-export default function ReviewBanner({ queryId, initialStatus = 'pending_review', onStatusChange }: Props) {
-  const [status, setStatus] = useState(initialStatus);
+export default function ReviewBanner({ queryId, storageKey, initialStatus = 'pending_review', onStatusChange }: Props) {
+  // Load persisted status from localStorage if storageKey provided
+  const [status, setStatus] = useState(() => {
+    if (queryId && initialStatus !== 'pending_review') return initialStatus;
+    if (storageKey) {
+      const saved = localStorage.getItem(`review_${storageKey}`);
+      if (saved) return saved;
+    }
+    return initialStatus;
+  });
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Sync initialStatus changes (e.g. when query data loads)
+  useEffect(() => {
+    if (initialStatus && initialStatus !== 'pending_review') {
+      setStatus(initialStatus);
+    }
+  }, [initialStatus]);
 
   const handleAction = async (action: 'approve' | 'reject' | 'edit', edited?: string) => {
     setLoading(true);
@@ -26,6 +41,10 @@ export default function ReviewBanner({ queryId, initialStatus = 'pending_review'
       }
       const newStatus = action === 'edit' ? 'edited' : action === 'approve' ? 'approved' : 'rejected';
       setStatus(newStatus);
+      // Persist to localStorage
+      if (storageKey) {
+        localStorage.setItem(`review_${storageKey}`, newStatus);
+      }
       onStatusChange?.(newStatus);
     } finally {
       setLoading(false);
@@ -60,7 +79,6 @@ export default function ReviewBanner({ queryId, initialStatus = 'pending_review'
     );
   }
 
-  // pending_review
   return (
     <div className="rounded-xl px-3 py-2.5 mt-2" style={{ background: 'rgba(230,184,0,0.06)', border: '1px solid rgba(230,184,0,0.16)' }}>
       <div className="flex items-center gap-2 mb-2">
@@ -90,8 +108,8 @@ export default function ReviewBanner({ queryId, initialStatus = 'pending_review'
         <div>
           <textarea value={editText} onChange={e => setEditText(e.target.value)} rows={2}
             placeholder="Edit the AI output..."
-            className="w-full rounded-lg px-3 py-2 text-[11px] outline-none resize-none mb-2"
-            style={{ background: 'rgba(0,78,106,0.15)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }} />
+            className="w-full rounded-lg px-3 py-2 text-[11px] outline-none resize-none mb-2 bg-transparent"
+            style={{ border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }} />
           <div className="flex gap-1.5">
             <button onClick={() => handleAction('edit', editText)} disabled={loading}
               className="pressable rounded-md px-2.5 py-1 text-[10px] font-medium"
