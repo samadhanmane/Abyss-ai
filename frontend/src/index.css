@@ -253,6 +253,16 @@ select:focus {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Smooth theme transition — only applied during toggle, removed after 500ms.
+   Transitions only color/background/border (cheap). No transform/layout. */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: color 0.4s ease, background-color 0.4s ease, background 0.4s ease,
+              border-color 0.4s ease, box-shadow 0.4s ease, fill 0.4s ease, stroke 0.4s ease !important;
+}
+
 body {
   background: var(--bg-page);
   color: var(--text-bright);

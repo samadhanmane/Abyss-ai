@@ -1,5 +1,19 @@
 import { useState, useCallback } from 'react';
 
+/**
+ * Adds a temporary transition class to <html> during theme switch,
+ * then removes it. Only transitions color/background/border — no layout or transform.
+ */
+function smoothSwitch(next: 'dark' | 'light') {
+  const root = document.documentElement;
+  root.classList.add('theme-switching');
+  root.setAttribute('data-theme', next);
+  root.style.colorScheme = next;
+  localStorage.setItem('aidd_theme', next);
+  // Remove transition class after animation completes
+  setTimeout(() => root.classList.remove('theme-switching'), 500);
+}
+
 export default function ThemeToggle({ className = '' }: { className?: string }) {
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
     (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') || 'dark'
@@ -8,9 +22,7 @@ export default function ThemeToggle({ className = '' }: { className?: string }) 
   const toggle = useCallback(() => {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
-    document.documentElement.setAttribute('data-theme', next);
-    document.documentElement.style.colorScheme = next;
-    localStorage.setItem('aidd_theme', next);
+    smoothSwitch(next);
   }, [theme]);
 
   return (
