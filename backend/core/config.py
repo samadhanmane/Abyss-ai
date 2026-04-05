@@ -24,10 +24,10 @@ class Settings(BaseSettings):
     UPSTASH_REDIS_REST_URL: str = ""
     UPSTASH_REDIS_REST_TOKEN: str = ""
 
-    # Email (Resend)
-    RESEND_API_KEY: str = ""
-    RESEND_FROM_EMAIL: str = "Abyss <onboarding@resend.dev>"
-    FRONTEND_URL: str = "http://localhost:5173"
+    # Email (Brevo)
+    BREVO_API_KEY: str = ""
+    BREVO_FROM_EMAIL: str = "sameerdhurvey7@gmail.com"
+    FRONTEND_URL: str = "https://abyss-ai-dd.vercel.app"
 
     # Financial Modeling Prep
     FMP_API_KEY: str = ""
