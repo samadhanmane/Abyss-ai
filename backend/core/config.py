@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     PINECONE_API_KEY: str = ""
     PINECONE_INDEX: str = "aidd-docs"
     PINECONE_CLOUD: str = "aws"
-    PINECONE_REGION: str = "us-east-1"
+    PINECONE_REGION: str = "eu-west-1"
 
     # Embedding (use free sentence-transformers locally)
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
