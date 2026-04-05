@@ -759,6 +759,36 @@ export function getExportXlsxUrl(projectId: string): string {
   return `${base}/export/${projectId}/xlsx`;
 }
 
+// ── Knowledge Module ────────────────────────────────
+
+export interface KnowledgeEntryInfo {
+  id: string;
+  category: string;
+  title: string;
+  content: string;
+  source: string | null;
+  industry?: string | null;
+  deal_type?: string | null;
+  tags: string[];
+  created_at?: string | null;
+}
+
+export async function apiGetStandards(category?: string): Promise<KnowledgeEntryInfo[]> {
+  return request(`/knowledge/standards${category ? `?category=${category}` : ''}`);
+}
+
+export async function apiGetUserInsights(): Promise<KnowledgeEntryInfo[]> {
+  return request('/knowledge/insights');
+}
+
+export async function apiGenerateInsights(): Promise<{ generated: number; message?: string }> {
+  return request('/knowledge/generate-insights', { method: 'POST' });
+}
+
+export async function apiDeleteKnowledgeEntry(id: string): Promise<{ deleted: boolean }> {
+  return request(`/knowledge/${id}`, { method: 'DELETE' });
+}
+
 // ── Finance Module ──────────────────────────────────
 
 export interface FinancialDatasetInfo {

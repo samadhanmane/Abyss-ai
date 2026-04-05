@@ -28,6 +28,7 @@ import AuditPage from "./pages/AuditPage";
 import PlanningPage from "./pages/PlanningPage";
 import AuditTrailPage from "./pages/AuditTrailPage";
 import FinancePage from "./pages/FinancePage";
+import KnowledgePage from "./pages/KnowledgePage";
 import TeamPage from "./pages/TeamPage";
 import PrivacyPage from "./pages/PrivacyPage";
 import NotFound from "./pages/NotFound";
@@ -87,8 +88,9 @@ function AppInner() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-          {/* Role + Projects */}
+          {/* Role + Projects + Knowledge */}
           <Route path="/role" element={<RequireAuth><RoleSelectPage /></RequireAuth>} />
+          <Route path="/knowledge" element={<RequireAuth><KnowledgePage /></RequireAuth>} />
           <Route path="/projects" element={<RequireAuthAndPerspective><ProjectsPage /></RequireAuthAndPerspective>} />
 
           {/* Project pages (with nav sidebar) */}

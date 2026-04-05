@@ -94,10 +94,19 @@ export default function ProjectsPage() {
     <div className="min-h-screen flex flex-col relative">
       <header className="relative z-10 flex items-center justify-between px-8 h-14">
         <AbyssLogo size="sm" />
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <button
+            onClick={() => navigate('/knowledge')}
+            className="glass pressable rounded-full px-3 sm:px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary flex items-center gap-1.5"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2zM22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
+            </svg>
+            <span className="hidden sm:inline">Knowledge</span>
+          </button>
           <button
             onClick={() => navigate('/role')}
-            className="glass pressable rounded-full px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary"
+            className="glass pressable rounded-full px-3 sm:px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary"
           >
             {user?.perspective?.replace(/_/g, ' ') || 'Set perspective'}
           </button>

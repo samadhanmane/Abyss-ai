@@ -395,6 +395,24 @@ class FinancialEntry(Base):
     currency = Column(String(10), default="EUR")
 
 
+# ── Knowledge Base ────────────────────────────────────
+
+class KnowledgeEntry(Base):
+    __tablename__ = "knowledge_entries"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    scope = Column(String(20), nullable=False, index=True)  # "standard", "user", "platform"
+    user_id = Column(GUID(), ForeignKey("users.id"), nullable=True, index=True)  # null for standard/platform
+    category = Column(String(50), nullable=False)  # legal, tax, commercial, general, industry
+    title = Column(String(500), nullable=False)
+    content = Column(Text, nullable=False)
+    source = Column(String(255), nullable=True)  # "IDW S1", "User Project X", "Platform Aggregate"
+    industry = Column(String(100), nullable=True)
+    deal_type = Column(String(100), nullable=True)
+    tags = Column(JSON, default=list)
+    relevance_score = Column(Float, default=1.0)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 # ── Project Invitations ──────────────────────────────
 
 # ── Planning Sessions ────────────────────────────────

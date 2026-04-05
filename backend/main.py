@@ -31,7 +31,7 @@ from backend.core.models import (
     RequestItem, RequestStatus, Workstream, Folder,
     DDTestResult, TestRoutine, ProjectInvite, InviteStatus,
     PlanningSession, AuditResult as AuditResultModel,
-    FinancialDataset, FinancialEntry
+    FinancialDataset, FinancialEntry, KnowledgeEntry
 )
 
 settings = get_settings()
@@ -2762,6 +2762,194 @@ Example: ["What is the total revenue for 2024?", "Are there any related-party tr
         "What are the main risk factors?",
         "What financial metrics stand out?",
     ]}
+
+
+# ══════════════════════════════════════════════════════
+# KNOWLEDGE MODULE — DD Standards, User Insights, Platform Learnings
+# ══════════════════════════════════════════════════════
+
+@app.post("/api/knowledge/seed")
+async def seed_knowledge_base(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Seed the DD knowledge base with IDW/M&A standards (idempotent)."""
+    existing = (await db.execute(
+        select(func.count(KnowledgeEntry.id)).where(KnowledgeEntry.scope == "standard")
+    )).scalar() or 0
+    if existing > 0:
+        return {"seeded": False, "message": f"Already seeded ({existing} entries)"}
+
+    from backend.modules.knowledge.standards import STANDARDS
+    for s in STANDARDS:
+        entry = KnowledgeEntry(
+            scope="standard",
+            category=s["category"],
+            title=s["title"],
+            content=s["content"],
+            source=s.get("source"),
+            tags=s.get("tags", []),
+        )
+        db.add(entry)
+    await db.flush()
+    return {"seeded": True, "count": len(STANDARDS)}
+
+@app.get("/api/knowledge/standards")
+async def get_knowledge_standards(category: Optional[str] = None, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get DD standards knowledge base. Auto-seeds if empty."""
+    existing = (await db.execute(
+        select(func.count(KnowledgeEntry.id)).where(KnowledgeEntry.scope == "standard")
+    )).scalar() or 0
+    if existing == 0:
+        from backend.modules.knowledge.standards import STANDARDS
+        for s in STANDARDS:
+            db.add(KnowledgeEntry(scope="standard", category=s["category"], title=s["title"],
+                                  content=s["content"], source=s.get("source"), tags=s.get("tags", [])))
+        await db.flush()
+
+    query = select(KnowledgeEntry).where(KnowledgeEntry.scope == "standard")
+    if category:
+        query = query.where(KnowledgeEntry.category == category)
+    query = query.order_by(KnowledgeEntry.category, KnowledgeEntry.title)
+    result = await db.execute(query)
+    entries = result.scalars().all()
+    return [
+        {
+            "id": str(e.id), "category": e.category, "title": e.title,
+            "content": e.content, "source": e.source, "tags": e.tags or [],
+        }
+        for e in entries
+    ]
+
+@app.get("/api/knowledge/insights")
+async def get_user_insights(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get AI-generated insights from the user's projects."""
+    query = select(KnowledgeEntry).where(
+        KnowledgeEntry.scope == "user", KnowledgeEntry.user_id == user.id
+    ).order_by(KnowledgeEntry.created_at.desc())
+    result = await db.execute(query)
+    entries = result.scalars().all()
+    return [
+        {
+            "id": str(e.id), "category": e.category, "title": e.title,
+            "content": e.content, "source": e.source, "industry": e.industry,
+            "deal_type": e.deal_type, "tags": e.tags or [],
+            "created_at": e.created_at.isoformat() if e.created_at else None,
+        }
+        for e in entries
+    ]
+
+@app.post("/api/knowledge/generate-insights")
+async def generate_insights(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """AI analyzes user's project history and generates cross-project insights."""
+    # Gather data from all user's projects
+    member_result = await db.execute(
+        select(ProjectMember.project_id).where(ProjectMember.user_id == user.id)
+    )
+    project_ids = [str(r[0]) for r in member_result.all()]
+
+    # Also projects owned by user
+    owned = await db.execute(select(Project.id).where(Project.owner_id == user.id))
+    project_ids.extend([str(r[0]) for r in owned.all()])
+    project_ids = list(set(project_ids))
+
+    if not project_ids:
+        return {"generated": 0, "message": "No projects found"}
+
+    # Gather project details
+    projects = (await db.execute(
+        select(Project).where(Project.id.in_(project_ids))
+    )).scalars().all()
+
+    # Gather DD test results across projects
+    tests = (await db.execute(
+        select(DDTestResult).where(DDTestResult.project_id.in_(project_ids))
+    )).scalars().all()
+
+    # Gather queries with findings
+    queries = (await db.execute(
+        select(Query).where(Query.project_id.in_(project_ids), Query.structured_answer.isnot(None))
+        .limit(50)
+    )).scalars().all()
+
+    # Build context for AI
+    project_summaries = "\n".join(
+        f"- {p.name}: {p.company_name or 'N/A'}, {p.industry or 'N/A'}, {p.deal_type or 'N/A'}, {p.country or 'N/A'}"
+        for p in projects
+    )
+
+    test_summaries = ""
+    for t in tests[:30]:
+        findings_text = ""
+        if t.findings:
+            findings_text = "; ".join(f.get("title", "") for f in t.findings[:3])
+        test_summaries += f"- [{t.workstream.value}] {t.test_name}: {t.status} (score {t.score}) — {findings_text}\n"
+
+    if not project_summaries:
+        return {"generated": 0, "message": "No project data to analyze"}
+
+    from backend.modules.agent.pipeline import llm_call
+
+    prompt = f"""Analyze the following M&A due diligence data from multiple projects and generate 3-5 cross-project insights.
+
+PROJECTS:
+{project_summaries[:1500]}
+
+DD TEST RESULTS:
+{test_summaries[:2000]}
+
+Generate insights as JSON array. Each insight should identify a PATTERN across projects — recurring risks, common findings, industry-specific issues.
+
+Return ONLY valid JSON:
+[
+  {{"category": "legal|tax|commercial|general", "title": "insight title", "content": "detailed insight (2-3 sentences)", "industry": "if industry-specific or null", "deal_type": "if deal-type-specific or null", "tags": ["tag1", "tag2"]}}
+]"""
+
+    try:
+        response = await asyncio.to_thread(llm_call, None, prompt, max_tokens=1500)
+        text = response.strip()
+        if "```" in text:
+            for part in text.split("```"):
+                p = part.strip()
+                if p.startswith("json"): p = p[4:].strip()
+                if p.startswith("["): text = p; break
+        start = text.find("[")
+        end = text.rfind("]")
+        if start != -1 and end != -1:
+            insights = json.loads(text[start:end + 1])
+        else:
+            return {"generated": 0, "message": "AI did not return valid insights"}
+    except Exception as e:
+        raise HTTPException(500, f"Failed to generate insights: {e}")
+
+    # Save insights
+    created = 0
+    for ins in insights:
+        entry = KnowledgeEntry(
+            scope="user",
+            user_id=user.id,
+            category=ins.get("category", "general"),
+            title=ins.get("title", "Insight"),
+            content=ins.get("content", ""),
+            source="AI Cross-Project Analysis",
+            industry=ins.get("industry"),
+            deal_type=ins.get("deal_type"),
+            tags=ins.get("tags", []),
+        )
+        db.add(entry)
+        created += 1
+    await db.flush()
+
+    return {"generated": created}
+
+@app.delete("/api/knowledge/{entry_id}")
+async def delete_knowledge_entry(entry_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Delete a user insight."""
+    entry = (await db.execute(select(KnowledgeEntry).where(KnowledgeEntry.id == entry_id))).scalar_one_or_none()
+    if not entry:
+        raise HTTPException(404, "Entry not found")
+    if entry.scope == "user" and str(entry.user_id) != str(user.id):
+        raise HTTPException(403, "Cannot delete another user's insight")
+    await db.delete(entry)
+    await db.flush()
+    return {"deleted": True}
 
 
 # ══════════════════════════════════════════════════════
