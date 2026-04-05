@@ -27,8 +27,14 @@ SKR03_RANGES = [
     (1900, 1999, "current_assets"),
     # Class 2: Extraordinary / neutral
     (2000, 2999, "extraordinary"),
-    # Class 3: Materials / COGS
-    (3000, 3999, "cogs"),
+    # Class 3: Mixed — COGS + some liabilities
+    (3000, 3099, "liabilities"),    # 3000-3099 Liabilities (Verbindlichkeiten)
+    (3100, 3199, "liabilities"),    # 3100-3199 Liabilities to banks (Bankdarlehen)
+    (3200, 3599, "cogs"),           # 3200-3599 Raw materials, purchased goods
+    (3600, 3699, "cogs"),           # 3600-3699 Purchased services
+    (3700, 3799, "cogs"),           # 3700-3799 Subcontractor costs
+    (3800, 3899, "cogs"),           # 3800-3899 Other material costs
+    (3900, 3999, "cogs"),           # 3900-3999 Adjustments / rebates on materials
     # Class 4: Personnel + operating expenses
     (4100, 4199, "personnel"),     # Wages, salaries
     (4200, 4209, "rent"),           # 4200-4209 Rent / premises
