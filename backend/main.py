@@ -4400,13 +4400,16 @@ async def audit_trail_middleware(request: Request, call_next):
                     project_id = part
                     break
 
-            # Build human-readable action
+            # Build human-readable action — strip UUIDs from path for matching
+            clean_parts = [p for p in parts if not (len(p) == 36 and p.count("-") == 4)]
+            clean_path = "/".join(clean_parts)
+
             action_map = {
                 "POST /api/auth/register": "Registered account",
                 "POST /api/auth/login": "Logged in",
                 "POST /api/auth/google": "Google sign-in",
                 "POST /api/projects": "Created project",
-                "POST /api/projects/join": "Joined project",
+                "POST /api/invites/send": "Sent invitation",
                 "POST /api/documents/upload": "Uploaded document",
                 "POST /api/documents/upload-url": "Uploaded from URL",
                 "POST /api/queries": "Submitted query",
@@ -4415,19 +4418,39 @@ async def audit_trail_middleware(request: Request, call_next):
                 "POST /api/folders": "Created folder",
                 "POST /api/planning/chat": "Planning dialog",
                 "POST /api/fmp/import": "Imported financial data",
+                "POST /api/finance/upload": "Uploaded accounting data",
+                "POST /api/knowledge/seed": "Seeded knowledge base",
+                "POST /api/knowledge/generate-insights": "Generated insights",
+                "POST /api/invites/accept": "Accepted invitation",
+                "POST /api/invites/decline": "Declined invitation",
+                "POST /api/dd-tests/run": "Ran DD test",
+                "POST /api/dd-tests/routines": "Created test routine",
+                "PUT /api/auth/perspective": "Changed perspective",
+                "PUT /api/projects/vdr-settings": "Updated VDR settings",
             }
-            raw_action = f"{request.method} {path}"
-            action = action_map.get(f"{request.method} {'/'.join(parts[:4])}", raw_action)
 
-            # Add specifics for delete/update
-            if request.method == "DELETE":
-                resource = parts[3] if len(parts) > 3 else "item"
-                action = f"Deleted {resource}"
-            elif request.method == "PUT":
-                resource = parts[3] if len(parts) > 3 else "item"
-                action = f"Updated {resource}"
+            action = action_map.get(f"{request.method} {clean_path}", None)
 
-            resource_type = parts[2] if len(parts) > 2 else None
+            # Resource type for labeling
+            resource_name_map = {
+                "documents": "document", "projects": "project", "folders": "folder",
+                "requests": "request item", "queries": "query", "conversations": "conversation",
+                "dd-tests": "DD test", "routines": "test routine", "invites": "invitation",
+                "finance": "financial data", "knowledge": "knowledge entry", "team": "team member",
+            }
+
+            if not action:
+                resource_type_name = next((resource_name_map[p] for p in clean_parts if p in resource_name_map), "item")
+                if request.method == "DELETE":
+                    action = f"Deleted {resource_type_name}"
+                elif request.method == "PUT":
+                    action = f"Updated {resource_type_name}"
+                elif request.method == "POST":
+                    action = f"Created {resource_type_name}"
+                else:
+                    action = f"{request.method} {resource_type_name}"
+
+            resource_type = next((p for p in clean_parts if p in resource_name_map), clean_parts[2] if len(clean_parts) > 2 else None)
 
             if user_id:
                 async with SessionLocal() as db:
