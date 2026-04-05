@@ -648,8 +648,21 @@ export async function apiGenerateSummary(projectId: string): Promise<{ summary: 
 
 // ── Audit Planning ──────────────────────────────────
 
-export async function apiPlanningChat(projectId: string, message: string, history: Array<{ role: string; content: string }>): Promise<{ response: string; generated_items: number; items_created: number }> {
-  return request('/planning/chat', { method: 'POST', body: JSON.stringify({ project_id: projectId, message, history }) });
+export interface PlanningSessionInfo {
+  id: string;
+  user_name: string;
+  messages: Array<{ role: string; content: string; items_created?: number }>;
+  items_created: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export async function apiPlanningChat(projectId: string, message: string, history: Array<{ role: string; content: string }>, sessionId?: string): Promise<{ response: string; generated_items: number; items_created: number; session_id: string }> {
+  return request('/planning/chat', { method: 'POST', body: JSON.stringify({ project_id: projectId, message, history, session_id: sessionId || null }) });
+}
+
+export async function apiListPlanningSessions(projectId: string): Promise<PlanningSessionInfo[]> {
+  return request(`/planning/sessions/${projectId}`);
 }
 
 // ── DD Tests + Custom Routines ───────────────────────
@@ -712,6 +725,14 @@ export interface AuditResult {
 
 export async function apiRunAudit(projectId: string): Promise<AuditResult> {
   return request(`/audit/project/${projectId}`);
+}
+
+export async function apiGetLatestAudit(projectId: string): Promise<(AuditResult & { run_by?: string; run_at?: string }) | null> {
+  return request(`/audit/project/${projectId}/latest`);
+}
+
+export async function apiGetAuditHistory(projectId: string): Promise<Array<{ id: string; score: number; total: number; run_by: string; run_at: string }>> {
+  return request(`/audit/project/${projectId}/history`);
 }
 
 // ── Preset Analysis ──────────────────────────────────

@@ -29,7 +29,8 @@ from backend.core.models import (
     User, UserRole, Perspective, Project, ProjectMember, Document, DocStatus, Chunk,
     Conversation, Query, QueryStatus, PipelineStep, AuditLog,
     RequestItem, RequestStatus, Workstream, Folder,
-    DDTestResult, TestRoutine, ProjectInvite, InviteStatus
+    DDTestResult, TestRoutine, ProjectInvite, InviteStatus,
+    PlanningSession, AuditResult as AuditResultModel
 )
 
 settings = get_settings()
@@ -1168,6 +1169,67 @@ Return ONLY valid JSON array:
         "documents_count": len(docs),
         "requests_count": total,
     }
+
+    # Save audit result to DB for persistence
+    audit_record = AuditResultModel(
+        project_id=project_id,
+        result_data={
+            "status": "complete",
+            "items": items_out,
+            "summary": {
+                "total": total, "satisfied": satisfied, "partial": partial, "missing": missing,
+                "score": round(((satisfied + partial * 0.5) / max(total, 1)) * 100),
+            },
+            "documents_count": len(docs),
+            "requests_count": total,
+        },
+        run_by=user.id,
+    )
+    db.add(audit_record)
+    await db.flush()
+
+    return audit_record.result_data
+
+@app.get("/api/audit/project/{project_id}/latest")
+async def get_latest_audit(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get the most recent saved audit result for a project."""
+    result = await db.execute(
+        select(AuditResultModel, User.full_name)
+        .outerjoin(User, AuditResultModel.run_by == User.id)
+        .where(AuditResultModel.project_id == project_id)
+        .order_by(AuditResultModel.created_at.desc())
+        .limit(1)
+    )
+    row = result.first()
+    if not row:
+        return None
+    return {
+        **row.AuditResultModel.result_data,
+        "run_by": row.full_name or "Unknown",
+        "run_at": row.AuditResultModel.created_at.isoformat() if row.AuditResultModel.created_at else None,
+    }
+
+@app.get("/api/audit/project/{project_id}/history")
+async def get_audit_history(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """List all audit runs for a project."""
+    result = await db.execute(
+        select(AuditResultModel, User.full_name)
+        .outerjoin(User, AuditResultModel.run_by == User.id)
+        .where(AuditResultModel.project_id == project_id)
+        .order_by(AuditResultModel.created_at.desc())
+        .limit(20)
+    )
+    rows = result.all()
+    return [
+        {
+            "id": str(r.AuditResultModel.id),
+            "score": r.AuditResultModel.result_data.get("summary", {}).get("score", 0),
+            "total": r.AuditResultModel.result_data.get("summary", {}).get("total", 0),
+            "run_by": r.full_name or "Unknown",
+            "run_at": r.AuditResultModel.created_at.isoformat() if r.AuditResultModel.created_at else None,
+        }
+        for r in rows
+    ]
 
 
 class ImportRequestListReq(BaseModel):
@@ -2708,7 +2770,30 @@ Example: ["What is the total revenue for 2024?", "Are there any related-party tr
 class PlanningMessage(BaseModel):
     project_id: str
     message: str
+    session_id: Optional[str] = None
     history: list[dict] = []  # [{role: "user"|"assistant", content: "..."}]
+
+@app.get("/api/planning/sessions/{project_id}")
+async def list_planning_sessions(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """List all planning sessions for a project (visible to all team members)."""
+    result = await db.execute(
+        select(PlanningSession, User.full_name)
+        .outerjoin(User, PlanningSession.user_id == User.id)
+        .where(PlanningSession.project_id == project_id)
+        .order_by(PlanningSession.updated_at.desc())
+    )
+    sessions = result.all()
+    return [
+        {
+            "id": str(s.PlanningSession.id),
+            "user_name": s.full_name or "Unknown",
+            "messages": s.PlanningSession.messages or [],
+            "items_created": s.PlanningSession.items_created or 0,
+            "created_at": s.PlanningSession.created_at.isoformat() if s.PlanningSession.created_at else None,
+            "updated_at": s.PlanningSession.updated_at.isoformat() if s.PlanningSession.updated_at else None,
+        }
+        for s in sessions
+    ]
 
 @app.post("/api/planning/chat")
 async def planning_chat(req: PlanningMessage, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -2817,10 +2902,29 @@ Respond as the AI planning advisor (remember: you already know the project detai
             created += 1
         await db.flush()
 
+    # Save to planning session
+    session = None
+    if req.session_id:
+        session = (await db.execute(select(PlanningSession).where(PlanningSession.id == req.session_id))).scalar_one_or_none()
+    if not session:
+        session = PlanningSession(project_id=req.project_id, user_id=user.id, messages=[])
+        db.add(session)
+        await db.flush()
+        await db.refresh(session)
+
+    msgs = list(session.messages or [])
+    msgs.append({"role": "user", "content": req.message})
+    msgs.append({"role": "assistant", "content": clean_response, "items_created": created})
+    session.messages = msgs
+    session.items_created = (session.items_created or 0) + created
+    session.updated_at = datetime.now(timezone.utc)
+    await db.flush()
+
     return {
         "response": clean_response,
         "generated_items": len(generated_items),
         "items_created": created,
+        "session_id": str(session.id),
     }
 
 

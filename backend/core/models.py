@@ -365,6 +365,33 @@ class AuditLog(Base):
 
 # ── Project Invitations ──────────────────────────────
 
+# ── Planning Sessions ────────────────────────────────
+
+class PlanningSession(Base):
+    __tablename__ = "planning_sessions"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    user_id = Column(GUID(), ForeignKey("users.id"), nullable=False)
+    messages = Column(JSON, default=list)  # [{role, content, items_created?}]
+    items_created = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
+                        onupdate=lambda: datetime.now(timezone.utc))
+
+
+# ── Saved Audit Results ──────────────────────────────
+
+class AuditResult(Base):
+    __tablename__ = "audit_results"
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    project_id = Column(GUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    result_data = Column(JSON, nullable=False)  # full audit result JSON
+    run_by = Column(GUID(), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+# ── Project Invitations ──────────────────────────────
+
 class ProjectInvite(Base):
     __tablename__ = "project_invites"
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)

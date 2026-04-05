@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ReviewBanner from '@/components/ui/ReviewBanner';
 import {
-  apiRunAudit, apiRunDDTest, apiListDDTests, apiListRequests,
+  apiRunAudit, apiGetLatestAudit, apiRunDDTest, apiListDDTests, apiListRequests,
   apiCreateTestRoutine, apiListTestRoutines, apiDeleteTestRoutine, apiRunTestRoutine,
   type AuditResult, type AuditItem, type DDTestResultItem, type RequestItem, type TestRoutineItem,
 } from '@/api/client';
@@ -26,8 +26,14 @@ export default function AuditPage() {
   const [tab, setTab] = useState<Tab>('audit');
 
   // Audit state
-  const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
+  const [auditResult, setAuditResult] = useState<(AuditResult & { run_by?: string; run_at?: string }) | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
+
+  // Load latest saved audit on mount
+  useEffect(() => {
+    if (!project) return;
+    apiGetLatestAudit(project.id).then(r => { if (r) setAuditResult(r); }).catch(() => {});
+  }, [project?.id]);
 
   // DD Tests state
   const [ddTests, setDdTests] = useState<DDTestResultItem[]>([]);
@@ -126,11 +132,18 @@ export default function AuditPage() {
       {/* ═══ TAB: AUDIT ═══ */}
       {tab === 'audit' && (
         <>
-          <div className="flex justify-end mb-4">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              {auditResult?.run_by && (
+                <p className="text-[11px]" style={{ color: 'var(--text-abyss)' }}>
+                  Last run by {auditResult.run_by}{auditResult.run_at ? ` · ${new Date(auditResult.run_at).toLocaleString()}` : ''}
+                </p>
+              )}
+            </div>
             <button onClick={runAudit} disabled={auditLoading}
-              className="pressable flex items-center gap-2 rounded-xl px-4 py-2 text-[12px] font-medium"
+              className="pressable flex items-center gap-2 rounded-xl px-4 py-2 text-[12px] font-medium active:scale-95"
               style={{ background: 'var(--glow)', color: 'var(--abyss)', opacity: auditLoading ? 0.6 : 1 }}>
-              {auditLoading ? 'Auditing...' : auditResult ? 'Re-run' : 'Run Audit'}
+              {auditLoading ? 'Auditing...' : auditResult ? 'Re-run Audit' : 'Run Audit'}
             </button>
           </div>
           {auditLoading && <div className="flex justify-center py-12 gap-2"><span className="w-[6px] h-[6px] rounded-full dot-1" style={{ background: 'var(--glow)' }}/><span className="w-[6px] h-[6px] rounded-full dot-2" style={{ background: 'var(--glow)' }}/><span className="w-[6px] h-[6px] rounded-full dot-3" style={{ background: 'var(--glow)' }}/></div>}
