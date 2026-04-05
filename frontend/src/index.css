@@ -138,8 +138,8 @@ select:focus {
   --ocean-teal:     #cfe4ec;
   --ocean-lit:      #c0dbe8;
   --ocean-bright:   #9fbfcf;
-  --ray-color:      #0a6b86;
-  --ray-glow:       #0a7a9a;
+  --ray-color:      #12a0c4;
+  --ray-glow:       #10b4d8;
   --particle-white: rgba(8, 60, 75, 0.12);
   --surface-glow:   rgba(8, 50, 65, 0.06);
   /* Primary / CTA fills — saturated but readable with white label */
@@ -147,10 +147,10 @@ select:focus {
   --deep:           #e8f2f6;
   --mid:            #dcecf2;
   --surface:        #cfe4ec;
-  --glow:           #0b7a9a;
-  --glow-soft:      #a8cad8;
-  --glow-dim:       #6a9aad;
-  --ray:            #0a8cb0;
+  --glow:           #14a8cc;
+  --glow-soft:      #b8dae8;
+  --glow-dim:       #7ab8cc;
+  --ray:            #10b4d8;
   --particle:       #0a5f78;
   --foam:           #062a35;
   /* Typography: near-black hierarchy (readable on teal water + white glass) */
@@ -174,9 +174,9 @@ select:focus {
   --teal-soft: var(--glow-soft);
   --cream: var(--abyss);
   /* Same vivid CTA cyan as dark theme (#00B4D8), white label for contrast on sunny UI */
-  --auth-cta-bg: #00b4d8;
+  --auth-cta-bg: #18bee0;
   --auth-cta-fg: #ffffff;
-  --auth-cta-shadow: 0 4px 22px rgba(0, 180, 216, 0.35);
+  --auth-cta-shadow: 0 4px 22px rgba(24, 190, 224, 0.30);
   /* Fallback behind sunny ocean layers (matches mid-depth water) */
   --bg-page: #3d8fa8;
   --amber-20: rgba(180,110,20,0.12);
