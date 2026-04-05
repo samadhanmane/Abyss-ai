@@ -149,6 +149,10 @@ class Project(Base):
     buy_invite_code = Column(String(20), unique=True, nullable=True)
     sell_invite_code = Column(String(20), unique=True, nullable=True)
     owner_id = Column(GUID(), ForeignKey("users.id"), nullable=False)
+    # VDR Security settings
+    watermark_enabled = Column(Boolean, default=True)
+    download_enabled = Column(Boolean, default=True)        # global toggle
+    download_roles = Column(JSON, default=list)              # [] = all, ["admin","sell_side"] = restricted
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 

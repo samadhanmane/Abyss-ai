@@ -759,6 +759,22 @@ export function getExportXlsxUrl(projectId: string): string {
   return `${base}/export/${projectId}/xlsx`;
 }
 
+// ── VDR Security ────────────────────────────────────
+
+export interface VDRSettings {
+  watermark_enabled: boolean;
+  download_enabled: boolean;
+  download_roles: string[];
+}
+
+export async function apiGetVDRSettings(projectId: string): Promise<VDRSettings> {
+  return request(`/projects/${projectId}/vdr-settings`);
+}
+
+export async function apiUpdateVDRSettings(projectId: string, settings: Partial<VDRSettings>): Promise<{ updated: boolean }> {
+  return request(`/projects/${projectId}/vdr-settings`, { method: 'PUT', body: JSON.stringify(settings) });
+}
+
 // ── Self-Improvement ────────────────────────────────
 
 export interface UsageAnalytics {

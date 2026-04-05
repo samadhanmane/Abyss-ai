@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useDocViewer } from '@/hooks/useDocViewer';
 import { useSmartPoll } from '@/hooks/useSmartPoll';
-import { apiListFolders, apiCreateFolder, apiRenameFolder, apiDeleteFolder, apiMoveDocument, apiSearchDocuments, type FolderInfo, type DocInfo, type SearchResult } from '@/api/client';
+import { apiListFolders, apiCreateFolder, apiRenameFolder, apiDeleteFolder, apiMoveDocument, apiSearchDocuments, apiGetVDRSettings, type FolderInfo, type DocInfo, type SearchResult } from '@/api/client';
 import { PageLoading, ContentSkeleton } from '@/components/ui/PageLoader';
 import DocumentViewer from '@/components/doc/DocumentViewer';
 
@@ -31,6 +31,7 @@ export default function DataRoomPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [watermarkEnabled, setWatermarkEnabled] = useState(true);
 
   const loadFolders = async () => {
     if (!project) return;
@@ -41,7 +42,10 @@ export default function DataRoomPage() {
   useEffect(() => {
     if (!project) { navigate('/projects'); return; }
     setPageLoading(true);
-    Promise.all([loadDocuments(), loadFolders()]).finally(() => setPageLoading(false));
+    Promise.all([
+      loadDocuments(), loadFolders(),
+      apiGetVDRSettings(project.id).then(s => setWatermarkEnabled(s.watermark_enabled)).catch(() => {}),
+    ]).finally(() => setPageLoading(false));
   }, [project?.id]);
 
   // Smart polling while processing
@@ -450,7 +454,7 @@ export default function DataRoomPage() {
         )}
       </div>
 
-      {isOpen && <DocumentViewer docId={docId} filename={filename} targetPage={targetPage} highlightText={highlightText} onClose={close} />}
+      {isOpen && <DocumentViewer docId={docId} filename={filename} targetPage={targetPage} highlightText={highlightText} onClose={close} watermark={watermarkEnabled} />}
     </div>
   );
 }

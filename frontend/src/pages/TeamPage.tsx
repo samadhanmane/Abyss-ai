@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiGetTeam, apiRemoveTeamMember, apiSendInvite, apiGetProjectInvites, apiGetAuditTrail, type TeamMember, type ProjectInvite, type AuditLogEntry } from '@/api/client';
+import { apiGetTeam, apiRemoveTeamMember, apiSendInvite, apiGetProjectInvites, apiGetAuditTrail, apiGetVDRSettings, apiUpdateVDRSettings, type TeamMember, type ProjectInvite, type AuditLogEntry, type VDRSettings } from '@/api/client';
 import { useAnalysisStore } from '@/store/analysisStore';
 
 const ROLE_LABEL: Record<string, { label: string; color: string }> = {
@@ -38,6 +38,8 @@ export default function TeamPage() {
   const [invMessage, setInvMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState('');
+  const [vdrSettings, setVdrSettings] = useState<VDRSettings>({ watermark_enabled: true, download_enabled: true, download_roles: [] });
+  const [showVDR, setShowVDR] = useState(false);
 
   useEffect(() => {
     if (!project) { navigate('/projects'); return; }
@@ -45,8 +47,16 @@ export default function TeamPage() {
       apiGetTeam(project.id).then(setMembers),
       apiGetProjectInvites(project.id).then(setInvites).catch(() => {}),
       apiGetAuditTrail(project.id, 20).then(setActivity).catch(() => {}),
+      apiGetVDRSettings(project.id).then(setVdrSettings).catch(() => {}),
     ]).finally(() => setLoading(false));
   }, [project?.id]);
+
+  const handleVDRUpdate = async (updates: Partial<VDRSettings>) => {
+    if (!project) return;
+    const newSettings = { ...vdrSettings, ...updates };
+    setVdrSettings(newSettings);
+    await apiUpdateVDRSettings(project.id, updates);
+  };
 
   const handleRemove = async (memberId: string) => {
     if (!project) return;
@@ -89,14 +99,24 @@ export default function TeamPage() {
             {members.length} member{members.length !== 1 ? 's' : ''}{pendingInvites.length > 0 ? ` · ${pendingInvites.length} pending` : ''}
           </p>
         </div>
-        <button onClick={() => setShowInvite(!showInvite)}
-          className="pressable flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-medium active:scale-95"
-          style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>
-          </svg>
-          Invite Member
-        </button>
+        <div className="flex gap-2">
+          <button onClick={() => { setShowVDR(!showVDR); setShowInvite(false); }}
+            className="pressable flex items-center gap-1.5 rounded-xl px-3 py-2 text-[12px] font-medium active:scale-95"
+            style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            <span className="hidden sm:inline">Security</span>
+          </button>
+          <button onClick={() => { setShowInvite(!showInvite); setShowVDR(false); }}
+            className="pressable flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-medium active:scale-95"
+            style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>
+            </svg>
+            Invite
+          </button>
+        </div>
       </div>
 
       {/* Invite form */}
@@ -132,6 +152,82 @@ export default function TeamPage() {
               </span>
             )}
           </div>
+        </div>
+      )}
+
+      {/* VDR Security Settings */}
+      {showVDR && (
+        <div className="glass-deep rounded-2xl p-5 mb-5" style={{ border: '1px solid var(--glass-border)' }}>
+          <p className="text-[13px] font-medium mb-4" style={{ color: 'var(--text-bright)' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--glow)" strokeWidth="1.5" className="inline mr-2" style={{ marginTop: -2 }}>
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            VDR Security Settings
+          </p>
+
+          {/* Watermark toggle */}
+          <div className="flex items-center justify-between py-3" style={{ borderBottom: '1px solid rgba(0,180,216,0.08)' }}>
+            <div>
+              <p className="text-[12px] font-medium" style={{ color: 'var(--text-mid)' }}>Document Watermarks</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Overlay username + date on document viewer</p>
+            </div>
+            <button onClick={() => handleVDRUpdate({ watermark_enabled: !vdrSettings.watermark_enabled })}
+              className="pressable w-10 h-5 rounded-full relative transition-colors"
+              style={{ background: vdrSettings.watermark_enabled ? 'var(--glow)' : 'rgba(0,180,216,0.15)' }}>
+              <div className="absolute top-0.5 w-4 h-4 rounded-full transition-all"
+                style={{ background: '#fff', left: vdrSettings.watermark_enabled ? 22 : 2 }} />
+            </button>
+          </div>
+
+          {/* Download toggle */}
+          <div className="flex items-center justify-between py-3" style={{ borderBottom: '1px solid rgba(0,180,216,0.08)' }}>
+            <div>
+              <p className="text-[12px] font-medium" style={{ color: 'var(--text-mid)' }}>Allow Downloads & Exports</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Enable DOCX/XLSX/PDF export for team members</p>
+            </div>
+            <button onClick={() => handleVDRUpdate({ download_enabled: !vdrSettings.download_enabled })}
+              className="pressable w-10 h-5 rounded-full relative transition-colors"
+              style={{ background: vdrSettings.download_enabled ? 'var(--glow)' : 'rgba(0,180,216,0.15)' }}>
+              <div className="absolute top-0.5 w-4 h-4 rounded-full transition-all"
+                style={{ background: '#fff', left: vdrSettings.download_enabled ? 22 : 2 }} />
+            </button>
+          </div>
+
+          {/* Download role restriction */}
+          {vdrSettings.download_enabled && (
+            <div className="py-3">
+              <p className="text-[12px] font-medium mb-1" style={{ color: 'var(--text-mid)' }}>Restrict Downloads To</p>
+              <p className="text-[10px] mb-3" style={{ color: 'var(--text-abyss)' }}>Leave all unchecked to allow everyone</p>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { value: 'admin', label: 'Admin' },
+                  { value: 'buy_side_legal', label: 'Buy Legal' },
+                  { value: 'buy_side_tax', label: 'Buy Tax' },
+                  { value: 'buy_side_commercial', label: 'Buy Commercial' },
+                  { value: 'sell_side', label: 'Sell Side' },
+                ].map(r => {
+                  const checked = vdrSettings.download_roles.includes(r.value);
+                  return (
+                    <button key={r.value}
+                      onClick={() => {
+                        const newRoles = checked
+                          ? vdrSettings.download_roles.filter(x => x !== r.value)
+                          : [...vdrSettings.download_roles, r.value];
+                        handleVDRUpdate({ download_roles: newRoles });
+                      }}
+                      className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium active:scale-95"
+                      style={{
+                        background: checked ? 'rgba(0,180,216,0.12)' : 'transparent',
+                        border: checked ? '1px solid rgba(0,180,216,0.30)' : '1px solid var(--glass-border)',
+                        color: checked ? 'var(--glow)' : 'var(--text-abyss)',
+                      }}>
+                      {r.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

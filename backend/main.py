@@ -655,6 +655,51 @@ async def fmp_import(
 
 
 # ══════════════════════════════════════════════════════
+# VDR SECURITY SETTINGS
+# ══════════════════════════════════════════════════════
+
+class VDRSettingsReq(BaseModel):
+    watermark_enabled: Optional[bool] = None
+    download_enabled: Optional[bool] = None
+    download_roles: Optional[list[str]] = None
+
+@app.get("/api/projects/{project_id}/vdr-settings")
+async def get_vdr_settings(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get VDR security settings for a project."""
+    project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    return {
+        "watermark_enabled": getattr(project, 'watermark_enabled', True),
+        "download_enabled": getattr(project, 'download_enabled', True),
+        "download_roles": getattr(project, 'download_roles', []) or [],
+    }
+
+@app.put("/api/projects/{project_id}/vdr-settings")
+async def update_vdr_settings(project_id: str, req: VDRSettingsReq, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Update VDR security settings (admin only)."""
+    project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    # Check admin
+    mem = (await db.execute(
+        select(ProjectMember).where(ProjectMember.project_id == project_id, ProjectMember.user_id == user.id)
+    )).scalar_one_or_none()
+    is_admin = (mem and mem.role == UserRole.ADMIN) or (project.owner_id == user.id)
+    if not is_admin:
+        raise HTTPException(403, "Only admins can change VDR settings")
+
+    if req.watermark_enabled is not None:
+        project.watermark_enabled = req.watermark_enabled
+    if req.download_enabled is not None:
+        project.download_enabled = req.download_enabled
+    if req.download_roles is not None:
+        project.download_roles = req.download_roles
+    await db.flush()
+    return {"updated": True}
+
+
+# ══════════════════════════════════════════════════════
 # TEAM / INVITE ROUTES
 # ══════════════════════════════════════════════════════
 
@@ -3994,9 +4039,26 @@ Be professional, concise, and specific. Do not use placeholder text."""
 # EXPORT ROUTES (DOCX + XLSX)
 # ══════════════════════════════════════════════════════
 
+async def _check_download_permission(project_id: str, user: User, db: AsyncSession):
+    """Check if user is allowed to download/export from this project."""
+    project = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not project:
+        raise HTTPException(404, "Project not found")
+    if not getattr(project, 'download_enabled', True):
+        raise HTTPException(403, "Downloads are disabled for this project")
+    allowed_roles = getattr(project, 'download_roles', []) or []
+    if allowed_roles:
+        mem = (await db.execute(
+            select(ProjectMember).where(ProjectMember.project_id == project_id, ProjectMember.user_id == user.id)
+        )).scalar_one_or_none()
+        user_role = mem.role.value if mem else ("admin" if project.owner_id == user.id else None)
+        if user_role and user_role not in allowed_roles:
+            raise HTTPException(403, "Your role does not have download permission for this project")
+
 @app.get("/api/export/{project_id}/docx")
 async def export_docx(project_id: str, workstream: Optional[str] = None, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Export DD report as DOCX, optionally filtered by workstream."""
+    await _check_download_permission(project_id, user, db)
     from docx import Document as DocxDoc
     from docx.shared import Inches, Pt, RGBColor
     from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
@@ -4102,6 +4164,7 @@ async def export_docx(project_id: str, workstream: Optional[str] = None, user: U
 @app.get("/api/export/{project_id}/xlsx")
 async def export_xlsx(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Export request list + DD test results as XLSX with workstream sheets."""
+    await _check_download_permission(project_id, user, db)
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     import io

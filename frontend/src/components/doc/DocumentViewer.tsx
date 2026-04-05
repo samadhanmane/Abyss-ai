@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { XMarkIcon, MagnifyingGlassIcon, ArrowPathIcon } from '@heroicons/react/20/solid';
 import { apiGetDocumentContent, type DocContent } from '@/api/client';
+import { useAuthStore } from '@/store/analysisStore';
 
 interface Props {
   docId: string;
@@ -9,9 +10,11 @@ interface Props {
   onClose: () => void;
   targetPage?: number;
   highlightText?: string;
+  watermark?: boolean;
 }
 
-export default function DocumentViewer({ docId, filename, onClose, targetPage, highlightText }: Props) {
+export default function DocumentViewer({ docId, filename, onClose, targetPage, highlightText, watermark = true }: Props) {
+  const { user } = useAuthStore();
   const [content, setContent] = useState<DocContent | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -190,16 +193,46 @@ export default function DocumentViewer({ docId, filename, onClose, targetPage, h
                   <hr className="flex-1 border-none h-px" style={{ background: 'var(--glass-border)' }} />
                 </div>
 
-                {/* Page text */}
-                <div
-                  className="glass rounded-[14px] p-4 text-[12px] leading-relaxed whitespace-pre-wrap"
-                  style={{
-                    color: 'var(--text-primary)',
-                    fontFamily: 'ui-monospace, "Cascadia Code", "Source Code Pro", monospace',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {highlightMatches(page.text)}
+                {/* Page text with watermark */}
+                <div className="relative overflow-hidden rounded-[14px]">
+                  <div
+                    className="glass p-4 text-[12px] leading-relaxed whitespace-pre-wrap"
+                    style={{
+                      color: 'var(--text-primary)',
+                      fontFamily: 'ui-monospace, "Cascadia Code", "Source Code Pro", monospace',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {highlightMatches(page.text)}
+                  </div>
+                  {/* Watermark overlay */}
+                  {watermark && user && (
+                    <div className="absolute inset-0 pointer-events-none overflow-hidden select-none" style={{ zIndex: 5 }}>
+                      <div style={{
+                        position: 'absolute',
+                        inset: '-50%',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignContent: 'center',
+                        justifyContent: 'center',
+                        gap: '60px 40px',
+                        transform: 'rotate(-35deg)',
+                      }}>
+                        {Array.from({ length: 12 }).map((_, i) => (
+                          <span key={i} style={{
+                            fontSize: 11,
+                            fontWeight: 500,
+                            color: 'rgba(0,180,216,0.07)',
+                            whiteSpace: 'nowrap',
+                            letterSpacing: '0.05em',
+                            userSelect: 'none',
+                          }}>
+                            {user.email} · {new Date().toLocaleDateString()}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
