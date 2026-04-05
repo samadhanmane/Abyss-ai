@@ -759,6 +759,51 @@ export function getExportXlsxUrl(projectId: string): string {
   return `${base}/export/${projectId}/xlsx`;
 }
 
+// ── Self-Improvement ────────────────────────────────
+
+export interface UsageAnalytics {
+  projects_owned: number;
+  projects_member: number;
+  total_queries: number;
+  total_uploads: number;
+  total_tests: number;
+  roles_used: Record<string, number>;
+  daily_activity: Array<{ date: string; count: number }>;
+  top_actions: Array<{ action: string; count: number }>;
+}
+
+export interface CorrectionPatterns {
+  total_reviewed: number;
+  approved: number;
+  edited: number;
+  rejected: number;
+  approve_rate: number;
+  edit_rate: number;
+  reject_rate: number;
+  review_by_status: Record<string, { total: number; by_role: Record<string, number> }>;
+  test_by_workstream: Record<string, Record<string, number>>;
+}
+
+export interface Recommendation {
+  type: string;
+  title: string;
+  description: string;
+  priority: string;
+  project?: string;
+}
+
+export async function apiGetUsageAnalytics(): Promise<UsageAnalytics> {
+  return request('/self-improvement/usage');
+}
+
+export async function apiGetCorrectionPatterns(): Promise<CorrectionPatterns> {
+  return request('/self-improvement/corrections');
+}
+
+export async function apiGetRecommendations(): Promise<{ recommendations: Recommendation[] }> {
+  return request('/self-improvement/recommendations');
+}
+
 // ── Knowledge Module ────────────────────────────────
 
 export interface KnowledgeEntryInfo {

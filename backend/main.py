@@ -2765,6 +2765,199 @@ Example: ["What is the total revenue for 2024?", "Are there any related-party tr
 
 
 # ══════════════════════════════════════════════════════
+# SELF-IMPROVEMENT — Usage Analytics, Correction Patterns, Recommendations
+# ══════════════════════════════════════════════════════
+
+@app.get("/api/self-improvement/usage")
+async def get_usage_analytics(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Get user's usage analytics across all projects."""
+    uid = user.id
+
+    # Projects count
+    owned = (await db.execute(select(func.count(Project.id)).where(Project.owner_id == uid))).scalar() or 0
+    member_of = (await db.execute(select(func.count(ProjectMember.id)).where(ProjectMember.user_id == uid))).scalar() or 0
+
+    # Queries submitted
+    total_queries = (await db.execute(select(func.count(Query.id)).where(Query.user_id == uid))).scalar() or 0
+
+    # Documents uploaded
+    total_uploads = (await db.execute(select(func.count(Document.id)).where(Document.uploaded_by == uid))).scalar() or 0
+
+    # DD tests run
+    total_tests = (await db.execute(select(func.count(DDTestResult.id)).where(DDTestResult.run_by == uid))).scalar() or 0
+
+    # Queries by workstream (via project member role)
+    member_roles = (await db.execute(
+        select(ProjectMember.role, func.count(ProjectMember.id))
+        .where(ProjectMember.user_id == uid)
+        .group_by(ProjectMember.role)
+    )).all()
+    roles_used = {str(r[0].value): r[1] for r in member_roles}
+
+    # Activity by day (last 30 days)
+    from sqlalchemy import text as sql_text
+    activity_result = await db.execute(sql_text(
+        "SELECT DATE(created_at) as day, COUNT(*) as cnt "
+        "FROM audit_logs WHERE user_id = :uid AND created_at > NOW() - INTERVAL '30 days' "
+        "GROUP BY DATE(created_at) ORDER BY day"
+    ), {"uid": str(uid)})
+    daily_activity = [{"date": str(r[0]), "count": r[1]} for r in activity_result.all()]
+
+    # Most used actions
+    action_result = await db.execute(sql_text(
+        "SELECT action, COUNT(*) as cnt FROM audit_logs "
+        "WHERE user_id = :uid GROUP BY action ORDER BY cnt DESC LIMIT 10"
+    ), {"uid": str(uid)})
+    top_actions = [{"action": r[0], "count": r[1]} for r in action_result.all()]
+
+    return {
+        "projects_owned": owned,
+        "projects_member": member_of,
+        "total_queries": total_queries,
+        "total_uploads": total_uploads,
+        "total_tests": total_tests,
+        "roles_used": roles_used,
+        "daily_activity": daily_activity,
+        "top_actions": top_actions,
+    }
+
+
+@app.get("/api/self-improvement/corrections")
+async def get_correction_patterns(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Analyze which AI outputs the user rejects/edits most."""
+    uid = user.id
+
+    # Get all reviewed queries by this user
+    reviews = (await db.execute(
+        select(Query.review_status, Query.user_role, func.count(Query.id))
+        .where(Query.reviewed_by == uid, Query.review_status.isnot(None))
+        .group_by(Query.review_status, Query.user_role)
+    )).all()
+
+    review_stats = {}
+    for status, role, count in reviews:
+        status_val = status if isinstance(status, str) else str(status)
+        role_val = str(role.value) if role else "unknown"
+        if status_val not in review_stats:
+            review_stats[status_val] = {"total": 0, "by_role": {}}
+        review_stats[status_val]["total"] += count
+        review_stats[status_val]["by_role"][role_val] = review_stats[status_val]["by_role"].get(role_val, 0) + count
+
+    # DD test results reviewed
+    test_reviews = (await db.execute(
+        select(DDTestResult.workstream, DDTestResult.status, func.count(DDTestResult.id))
+        .where(DDTestResult.run_by == uid)
+        .group_by(DDTestResult.workstream, DDTestResult.status)
+    )).all()
+
+    test_stats = {}
+    for ws, status, count in test_reviews:
+        ws_val = str(ws.value) if ws else "general"
+        if ws_val not in test_stats:
+            test_stats[ws_val] = {}
+        test_stats[ws_val][status] = count
+
+    # Edited answers — how many were edited vs approved
+    total_reviewed = (await db.execute(
+        select(func.count(Query.id)).where(Query.reviewed_by == uid)
+    )).scalar() or 0
+    total_edited = (await db.execute(
+        select(func.count(Query.id)).where(Query.reviewed_by == uid, Query.review_status == "edited")
+    )).scalar() or 0
+    total_rejected = (await db.execute(
+        select(func.count(Query.id)).where(Query.reviewed_by == uid, Query.review_status == "rejected")
+    )).scalar() or 0
+    total_approved = (await db.execute(
+        select(func.count(Query.id)).where(Query.reviewed_by == uid, Query.review_status == "approved")
+    )).scalar() or 0
+
+    edit_rate = round((total_edited / max(total_reviewed, 1)) * 100, 1)
+    reject_rate = round((total_rejected / max(total_reviewed, 1)) * 100, 1)
+    approve_rate = round((total_approved / max(total_reviewed, 1)) * 100, 1)
+
+    return {
+        "total_reviewed": total_reviewed,
+        "approved": total_approved,
+        "edited": total_edited,
+        "rejected": total_rejected,
+        "approve_rate": approve_rate,
+        "edit_rate": edit_rate,
+        "reject_rate": reject_rate,
+        "review_by_status": review_stats,
+        "test_by_workstream": test_stats,
+    }
+
+
+@app.get("/api/self-improvement/recommendations")
+async def get_recommendations(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Generate actionable recommendations based on user's activity."""
+    uid = user.id
+    recs = []
+
+    # Get user's projects
+    project_ids = []
+    owned = (await db.execute(select(Project.id).where(Project.owner_id == uid))).scalars().all()
+    project_ids.extend([str(p) for p in owned])
+    member = (await db.execute(select(ProjectMember.project_id).where(ProjectMember.user_id == uid))).scalars().all()
+    project_ids.extend([str(p) for p in member])
+    project_ids = list(set(project_ids))
+
+    if not project_ids:
+        return {"recommendations": [{"type": "start", "title": "Create your first project", "description": "Get started by creating a project and uploading documents.", "priority": "high"}]}
+
+    for pid in project_ids[:5]:  # Check up to 5 projects
+        project = (await db.execute(select(Project).where(Project.id == pid))).scalar_one_or_none()
+        if not project:
+            continue
+        pname = project.name
+
+        # Check document count
+        doc_count = (await db.execute(
+            select(func.count(Document.id)).where(Document.project_id == pid)
+        )).scalar() or 0
+        if doc_count == 0:
+            recs.append({"type": "missing_docs", "title": f"Upload documents to '{pname}'", "description": "No documents uploaded yet. Upload files to enable AI analysis.", "priority": "high", "project": pname})
+            continue
+
+        # Check for failed documents
+        failed = (await db.execute(
+            select(func.count(Document.id)).where(Document.project_id == pid, Document.status == DocStatus.FAILED)
+        )).scalar() or 0
+        if failed > 0:
+            recs.append({"type": "failed_docs", "title": f"{failed} failed document(s) in '{pname}'", "description": "Some documents failed processing. Try reprocessing them from the Data Room.", "priority": "medium", "project": pname})
+
+        # Check request items without uploads
+        pending_requests = (await db.execute(
+            select(func.count(RequestItem.id)).where(
+                RequestItem.project_id == pid,
+                RequestItem.status == RequestStatus.REQUESTED
+            )
+        )).scalar() or 0
+        if pending_requests > 0:
+            recs.append({"type": "pending_requests", "title": f"{pending_requests} open request(s) in '{pname}'", "description": "Request items waiting for documents. Upload or assign documents to fulfill them.", "priority": "medium", "project": pname})
+
+        # Check if audit has been run
+        audit_count = (await db.execute(
+            select(func.count(AuditResultModel.id)).where(AuditResultModel.project_id == pid)
+        )).scalar() or 0
+        if audit_count == 0 and doc_count > 3:
+            recs.append({"type": "no_audit", "title": f"Run completeness audit on '{pname}'", "description": "You have documents but haven't run an audit yet. Check coverage gaps.", "priority": "low", "project": pname})
+
+        # Check if planning session exists
+        planning_count = (await db.execute(
+            select(func.count(PlanningSession.id)).where(PlanningSession.project_id == pid)
+        )).scalar() or 0
+        if planning_count == 0:
+            recs.append({"type": "no_planning", "title": f"Start audit planning for '{pname}'", "description": "No planning session yet. Use AI-guided planning to build a tailored request list.", "priority": "low", "project": pname})
+
+    # Sort by priority
+    priority_order = {"high": 0, "medium": 1, "low": 2}
+    recs.sort(key=lambda r: priority_order.get(r.get("priority", "low"), 3))
+
+    return {"recommendations": recs[:10]}
+
+
+# ══════════════════════════════════════════════════════
 # KNOWLEDGE MODULE — DD Standards, User Insights, Platform Learnings
 # ══════════════════════════════════════════════════════
 

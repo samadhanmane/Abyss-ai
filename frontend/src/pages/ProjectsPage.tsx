@@ -96,6 +96,15 @@ export default function ProjectsPage() {
         <AbyssLogo size="sm" />
         <div className="flex items-center gap-2 sm:gap-3">
           <button
+            onClick={() => navigate('/insights')}
+            className="glass pressable rounded-full px-3 sm:px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary flex items-center gap-1.5"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/>
+            </svg>
+            <span className="hidden sm:inline">Insights</span>
+          </button>
+          <button
             onClick={() => navigate('/knowledge')}
             className="glass pressable rounded-full px-3 sm:px-4 py-1.5 text-[12px] font-medium text-doc-text-secondary flex items-center gap-1.5"
           >
