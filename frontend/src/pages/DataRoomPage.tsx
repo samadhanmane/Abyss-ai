@@ -278,115 +278,176 @@ export default function DataRoomPage() {
         </div>
       )}
 
-      {/* Folders */}
-      {childFolders.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 mb-4">
-          {childFolders.map(f => (
-            <div key={f.id}
-              className="glass rounded-xl px-3 py-3 cursor-pointer group transition-all hover:border-[rgba(0,180,216,0.30)]"
-              style={{ border: '1px solid var(--glass-border)' }}
-              onClick={() => { if (editingFolder !== f.id && confirmDeleteFolder !== f.id) setCurrentFolder(f.id); }}
-            >
-              {editingFolder === f.id ? (
-                <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                  <input value={editName} onChange={e => setEditName(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && handleRenameFolder(f.id)}
-                    autoFocus className="flex-1 bg-transparent outline-none text-[12px]" style={{ color: 'var(--text-bright)' }} />
-                  <button onClick={() => handleRenameFolder(f.id)} className="text-[10px]" style={{ color: 'var(--glow)' }}>Save</button>
-                  <button onClick={() => setEditingFolder(null)} className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>X</button>
-                </div>
-              ) : confirmDeleteFolder === f.id ? (
-                <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                  <span className="text-[10px]" style={{ color: '#ff6b6b' }}>Delete?</span>
-                  <button onClick={() => handleDeleteFolder(f.id)} className="text-[10px] font-medium" style={{ color: '#ff6b6b' }}>Yes</button>
-                  <button onClick={() => setConfirmDeleteFolder(null)} className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>No</button>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--glow)" strokeWidth="1.5" className="shrink-0">
-                      <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
-                    </svg>
-                    <span className="text-[12px] font-medium truncate" style={{ color: 'var(--text-bright)' }}>{f.name}</span>
-                  </div>
-                  <div className="flex items-center justify-between mt-1.5">
-                    <span className="text-[9px]" style={{ color: 'var(--text-abyss)' }}>{f.doc_count} files</span>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
-                      <button onClick={() => { setEditingFolder(f.id); setEditName(f.name); }} className="p-0.5 rounded" style={{ color: 'var(--text-abyss)' }}>
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                      </button>
-                      <button onClick={() => setConfirmDeleteFolder(f.id)} className="p-0.5 rounded" style={{ color: '#ff6b6b' }}>
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          ))}
+      {/* Table header */}
+      {(childFolders.length > 0 || currentDocs.length > 0) && (
+        <div className="flex items-center gap-3 px-4 py-2 mb-1 text-[10px] uppercase tracking-wide" style={{ color: 'var(--text-abyss)' }}>
+          <span className="w-5 shrink-0" />
+          <span className="flex-1">Name</span>
+          <span className="w-20 text-right hidden sm:block">Status</span>
+          <span className="w-16 text-right hidden md:block">Size</span>
+          <span className="w-8 shrink-0" />
         </div>
       )}
 
-      {/* Documents in current folder */}
-      <div className="space-y-1">
-        {currentDocs.length === 0 && childFolders.length === 0 && (
-          <div className="text-center py-12">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--text-abyss)" strokeWidth="1" className="mx-auto mb-3" style={{ opacity: 0.3 }}>
-              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
+      {/* File list — folders first, then documents */}
+      <div className="glass rounded-2xl overflow-hidden" style={{ border: '1px solid var(--glass-border)' }}>
+        {/* Folders */}
+        {childFolders.map((f, i) => (
+          <div key={f.id}
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer group transition-colors hover:bg-[rgba(0,180,216,0.04)] active:bg-[rgba(0,180,216,0.06)]"
+            style={{ borderBottom: (i < childFolders.length - 1 || currentDocs.length > 0) ? '1px solid rgba(0,180,216,0.08)' : 'none' }}
+            onClick={() => { if (editingFolder !== f.id && confirmDeleteFolder !== f.id) setCurrentFolder(f.id); }}
+          >
+            {/* Folder icon */}
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+              style={{ background: 'rgba(0,180,216,0.08)' }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--glow)" strokeWidth="1.5">
+                <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+              </svg>
+            </div>
+
+            {/* Name + meta */}
+            <div className="flex-1 min-w-0">
+              {editingFolder === f.id ? (
+                <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                  <input value={editName} onChange={e => setEditName(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleRenameFolder(f.id)}
+                    autoFocus className="flex-1 bg-transparent outline-none text-[13px] rounded-lg px-2 py-1"
+                    style={{ color: 'var(--text-bright)', border: '1px solid var(--glass-border)' }} />
+                  <button onClick={() => handleRenameFolder(f.id)} className="text-[10px] font-medium" style={{ color: 'var(--glow)' }}>Save</button>
+                  <button onClick={() => setEditingFolder(null)} className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Cancel</button>
+                </div>
+              ) : confirmDeleteFolder === f.id ? (
+                <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                  <span className="text-[12px]" style={{ color: '#ff6b6b' }}>Delete this folder?</span>
+                  <button onClick={() => handleDeleteFolder(f.id)} className="text-[11px] font-medium px-2 py-0.5 rounded"
+                    style={{ background: 'rgba(255,80,80,0.12)', color: '#ff6b6b' }}>Yes</button>
+                  <button onClick={() => setConfirmDeleteFolder(null)} className="text-[11px] px-2 py-0.5 rounded"
+                    style={{ color: 'var(--text-abyss)' }}>No</button>
+                </div>
+              ) : (
+                <>
+                  <p className="text-[13px] font-medium truncate" style={{ color: 'var(--text-bright)' }}>{f.name}</p>
+                  <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>{f.doc_count} item{f.doc_count !== 1 ? 's' : ''}</p>
+                </>
+              )}
+            </div>
+
+            {/* Folder badge */}
+            <span className="text-[9px] rounded-full px-2 py-[2px] shrink-0 hidden sm:block"
+              style={{ background: 'rgba(0,180,216,0.06)', color: 'var(--text-abyss)', border: '1px solid rgba(0,180,216,0.10)' }}>
+              Folder
+            </span>
+
+            {/* Actions */}
+            <div className="flex gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0" onClick={e => e.stopPropagation()}>
+              <button onClick={() => { setEditingFolder(f.id); setEditName(f.name); }}
+                className="p-1.5 rounded-lg hover:bg-[rgba(0,180,216,0.08)]" style={{ color: 'var(--text-abyss)' }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              </button>
+              <button onClick={() => setConfirmDeleteFolder(f.id)}
+                className="p-1.5 rounded-lg hover:bg-[rgba(255,80,80,0.08)]" style={{ color: 'var(--text-abyss)' }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+              </button>
+            </div>
+
+            {/* Chevron */}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-abyss)" strokeWidth="2" className="shrink-0" style={{ opacity: 0.4 }}>
+              <path d="M9 18l6-6-6-6"/>
             </svg>
-            <p className="text-[13px]" style={{ color: 'var(--text-abyss)' }}>
-              {currentFolder ? 'This folder is empty' : 'No files yet'}
+          </div>
+        ))}
+
+        {/* Documents */}
+        {currentDocs.map((d, i) => (
+          <div key={d.id}
+            className="flex items-center gap-3 px-4 py-3 group transition-colors hover:bg-[rgba(0,180,216,0.04)]"
+            style={{ borderBottom: i < currentDocs.length - 1 ? '1px solid rgba(0,180,216,0.08)' : 'none' }}
+          >
+            {/* Status dot + file icon */}
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 relative"
+              style={{ background: 'rgba(0,78,106,0.12)' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-abyss)" strokeWidth="1.5">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
+              </svg>
+              <span className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 ${d.status === 'processing' ? 'animate-pulse' : ''}`}
+                style={{ background: STATUS_DOT[d.status] || 'var(--glow)', borderColor: 'var(--glass-bg)' }} />
+            </div>
+
+            {/* Name + tags */}
+            <div className="flex-1 min-w-0">
+              <p className="text-[13px] font-medium truncate cursor-pointer hover:underline"
+                style={{ color: 'var(--text-bright)', textDecorationColor: 'var(--glow)' }}
+                onClick={() => openViewer(d.id, d.filename)}>
+                {d.filename}
+              </p>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                {(d as any).version > 1 && (
+                  <span className="text-[8px] font-mono rounded px-1 py-[1px]" style={{ background: 'rgba(0,180,216,0.08)', color: 'var(--glow)' }}>v{(d as any).version}</span>
+                )}
+                {(d as any).tags?.length > 0 && (d as any).tags.slice(0, 3).map((tag: string, ti: number) => (
+                  <span key={ti} className="text-[8px] rounded px-1.5 py-[1px] hidden sm:inline"
+                    style={{ background: 'rgba(0,180,216,0.05)', color: 'var(--text-abyss)', border: '1px solid rgba(0,180,216,0.08)' }}>{tag}</span>
+                ))}
+              </div>
+            </div>
+
+            {/* Status */}
+            <div className="w-20 text-right shrink-0 hidden sm:block">
+              {d.status === 'failed' && <span className="text-[10px] font-medium" style={{ color: '#ff6b6b' }}>Failed</span>}
+              {d.status === 'processing' && <span className="text-[10px] font-medium animate-pulse" style={{ color: '#e6b800' }}>Processing</span>}
+              {d.status === 'indexed' && <span className="text-[10px]" style={{ color: '#4ade80' }}>Indexed</span>}
+              {d.status === 'uploaded' && <span className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Uploaded</span>}
+            </div>
+
+            {/* Chunks */}
+            <div className="w-16 text-right shrink-0 hidden md:block">
+              {d.chunk_count != null && d.chunk_count > 0 && (
+                <span className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>{d.chunk_count} chunks</span>
+              )}
+            </div>
+
+            {/* Actions */}
+            <div className="flex gap-0.5 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0">
+              {folders.length > 0 && (
+                <select
+                  value={(d as any).folder_id || ''}
+                  onChange={e => handleMoveDoc(d.id, e.target.value || null)}
+                  className="text-[9px] rounded px-1 py-0.5 outline-none hidden md:block"
+                  style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-mid)' }}
+                  onClick={e => e.stopPropagation()}>
+                  <option value="">Move...</option>
+                  <option value="">Root</option>
+                  {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                </select>
+              )}
+              <button onClick={() => deleteDoc(d.id)}
+                className="p-1.5 rounded-lg hover:bg-[rgba(255,80,80,0.08)]"
+                style={{ color: 'var(--text-abyss)' }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+              </button>
+            </div>
+          </div>
+        ))}
+
+        {/* Empty state */}
+        {currentDocs.length === 0 && childFolders.length === 0 && (
+          <div className="text-center py-16">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--text-abyss)" strokeWidth="1" className="mx-auto mb-4" style={{ opacity: 0.2 }}>
+              <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+            </svg>
+            <p className="text-[14px] font-medium mb-1" style={{ color: 'var(--text-mid)' }}>
+              {currentFolder ? 'This folder is empty' : 'No files in the data room'}
             </p>
-            <button onClick={() => navigate('/upload')} className="pressable mt-3 rounded-xl px-4 py-2 text-[12px] font-medium"
-              style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}>
+            <p className="text-[12px] mb-5" style={{ color: 'var(--text-abyss)' }}>
+              Upload documents to get started with your due diligence
+            </p>
+            <button onClick={() => navigate('/upload')} className="pressable rounded-xl px-5 py-2.5 text-[13px] font-medium active:scale-95"
+              style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
               Upload Files
             </button>
           </div>
         )}
-
-        {currentDocs.map(d => (
-          <div key={d.id} className="glass rounded-xl px-4 py-2.5 flex items-center gap-3 group"
-            style={{ border: '1px solid var(--glass-border)' }}>
-            <span className={`w-2 h-2 rounded-full shrink-0 ${d.status === 'processing' ? 'animate-pulse' : ''}`}
-              style={{ background: STATUS_DOT[d.status] || 'var(--glow)' }} />
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-abyss)" strokeWidth="1.5" className="shrink-0">
-              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
-            </svg>
-            <span className="text-[12px] flex-1 min-w-0 truncate cursor-pointer hover:underline"
-              style={{ color: 'var(--text-bright)', textDecorationColor: 'var(--glow)' }}
-              onClick={() => openViewer(d.id, d.filename)}>
-              {d.filename}
-            </span>
-            {d.status === 'failed' && <span className="text-[9px] shrink-0" style={{ color: '#ff6b6b' }}>Failed</span>}
-            {d.status === 'processing' && <span className="text-[9px] shrink-0 animate-pulse" style={{ color: '#e6b800' }}>Processing</span>}
-            {/* Version badge */}
-            {(d as any).version > 1 && <span className="text-[8px] font-mono rounded px-1 py-[1px] shrink-0" style={{ background: 'rgba(0,180,216,0.08)', color: 'var(--glow)' }}>v{(d as any).version}</span>}
-            {/* Tags */}
-            {(d as any).tags?.length > 0 && (d as any).tags.slice(0, 2).map((tag: string, i: number) => (
-              <span key={i} className="text-[8px] rounded px-1.5 py-[1px] shrink-0 hidden md:inline" style={{ background: 'rgba(0,180,216,0.06)', color: 'var(--text-abyss)', border: '1px solid rgba(0,180,216,0.10)' }}>{tag}</span>
-            ))}
-            {d.chunk_count != null && d.chunk_count > 0 && <span className="text-[9px] shrink-0 hidden sm:inline" style={{ color: 'var(--text-abyss)' }}>{d.chunk_count} chunks</span>}
-
-            {/* Move to folder dropdown */}
-            {folders.length > 0 && (
-              <select
-                value={(d as any).folder_id || ''}
-                onChange={e => handleMoveDoc(d.id, e.target.value || null)}
-                className="opacity-0 group-hover:opacity-100 transition-opacity text-[9px] rounded px-1 py-0.5 outline-none shrink-0 hidden md:block"
-                style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-mid)' }}
-                onClick={e => e.stopPropagation()}>
-                <option value="">Root</option>
-                {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
-              </select>
-            )}
-
-            <button onClick={() => deleteDoc(d.id)}
-              className="md:opacity-0 md:group-hover:opacity-100 transition-opacity pressable p-1 rounded shrink-0"
-              style={{ color: 'var(--text-abyss)' }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-            </button>
-          </div>
-        ))}
       </div>
 
       {isOpen && <DocumentViewer docId={docId} filename={filename} targetPage={targetPage} highlightText={highlightText} onClose={close} />}
