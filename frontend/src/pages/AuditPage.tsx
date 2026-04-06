@@ -330,7 +330,7 @@ export default function AuditPage() {
                     {isRunning ? 'Running...' : 'Run'}
                   </button>
                   <button onClick={async () => { await apiDeleteTestRoutine(r.id); await loadData(); }}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity pressable p-1 rounded shrink-0" style={{ color: 'var(--text-abyss)' }}>
+                    className="md:opacity-0 md:group-hover:opacity-100 transition-opacity pressable p-1 rounded shrink-0" style={{ color: 'var(--text-abyss)' }}>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
                   </button>
                 </div>

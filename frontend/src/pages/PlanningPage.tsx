@@ -286,7 +286,7 @@ export default function PlanningPage() {
                     style={{ color: 'var(--text-bright)', fontFamily: 'DM Sans' }} />
                   {questionCount >= 4 && (
                     <button onClick={() => send('Generate the request list now.')} disabled={loading}
-                      className="pressable rounded-xl px-3 py-1.5 text-[11px] font-medium shrink-0 active:scale-95 hidden sm:block"
+                      className="pressable rounded-xl px-3 py-1.5 text-[11px] font-medium shrink-0 active:scale-95"
                       style={{ background: 'rgba(74,222,128,0.10)', border: '1px solid rgba(74,222,128,0.20)', color: '#4ade80' }}>
                       Generate List
                     </button>

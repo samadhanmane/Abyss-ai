@@ -31,7 +31,9 @@ export default function ResetPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) { setError('Missing reset token'); return; }
-    if (password.length < 6) { setError('Password must be at least 6 characters'); return; }
+    if (password.length < 8) { setError('Password must be at least 8 characters'); return; }
+    if (!/[A-Z]/.test(password)) { setError('Password must include an uppercase letter'); return; }
+    if (!/[0-9]/.test(password)) { setError('Password must include a number'); return; }
     if (password !== confirm) { setError('Passwords do not match'); return; }
 
     setLoading(true);
@@ -107,7 +109,7 @@ export default function ResetPasswordPage() {
                         type={showPw ? 'text' : 'password'}
                         value={password}
                         onChange={e => setPassword(e.target.value)}
-                        placeholder="Min. 6 characters"
+                        placeholder="Min. 8 characters"
                         required
                         className="w-full rounded-xl px-4 py-2.5 pr-10 text-sm outline-none transition-all placeholder:text-doc-text-muted"
                         style={inputStyle}
@@ -119,6 +121,18 @@ export default function ResetPasswordPage() {
                         style={{ color: 'var(--text-muted)' }}>
                         {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1">
+                      {[
+                        { label: '8+ chars', met: password.length >= 8 },
+                        { label: 'Uppercase', met: /[A-Z]/.test(password) },
+                        { label: 'Number', met: /[0-9]/.test(password) },
+                      ].map(r => (
+                        <span key={r.label} className="flex items-center gap-1 text-[10px]"
+                          style={{ color: r.met ? '#4ade80' : 'var(--text-abyss)' }}>
+                          {r.met ? '✓' : '○'} {r.label}
+                        </span>
+                      ))}
                     </div>
                   </div>
 

@@ -29,6 +29,11 @@ async function request<T>(path: string, opts: RequestInit = {}, retries = 2): Pr
           continue;
         }
       }
+      if (res.status === 401) {
+        localStorage.removeItem('aidd_token');
+        window.location.href = '/signin';
+        throw new Error('Session expired');
+      }
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
         throw new Error(err.detail || `Request failed: ${res.status}`);

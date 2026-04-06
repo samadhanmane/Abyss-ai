@@ -230,6 +230,19 @@ export default function SignUpPage() {
                   </button>
                 </div>
                 <StrengthBar password={passwordValue} />
+                {/* Password requirements checklist */}
+                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1">
+                  {[
+                    { label: '8+ chars', met: passwordValue.length >= 8 },
+                    { label: 'Uppercase', met: /[A-Z]/.test(passwordValue) },
+                    { label: 'Number', met: /[0-9]/.test(passwordValue) },
+                  ].map(r => (
+                    <span key={r.label} className="flex items-center gap-1 text-[10px]"
+                      style={{ color: r.met ? '#4ade80' : 'var(--text-abyss)' }}>
+                      {r.met ? '✓' : '○'} {r.label}
+                    </span>
+                  ))}
+                </div>
                 {errors.password && (
                   <p className="text-[12px]" style={{ color: 'var(--text-mid)' }}>
                     {errors.password.message}
@@ -259,11 +272,11 @@ export default function SignUpPage() {
                 </div>
                 <span className="text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                   I agree to the{' '}
-                  <a href="#" className="underline underline-offset-2 hover:opacity-70" style={{ color: 'var(--glow)' }}>
+                  <a href="/privacy" target="_blank" className="underline underline-offset-2 hover:opacity-70" style={{ color: 'var(--glow)' }}>
                     Terms of Service
                   </a>{' '}
                   and{' '}
-                  <a href="#" className="underline underline-offset-2 hover:opacity-70" style={{ color: 'var(--glow)' }}>
+                  <a href="/privacy" target="_blank" className="underline underline-offset-2 hover:opacity-70" style={{ color: 'var(--glow)' }}>
                     Privacy Policy
                   </a>
                 </span>

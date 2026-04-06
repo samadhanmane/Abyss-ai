@@ -23,9 +23,9 @@ export default function InsightsPage() {
 
   useEffect(() => {
     Promise.all([
-      apiGetUsageAnalytics().then(setUsage).catch(() => {}),
-      apiGetCorrectionPatterns().then(setCorrections).catch(() => {}),
-      apiGetRecommendations().then(r => setRecs(r.recommendations || [])).catch(() => {}),
+      apiGetUsageAnalytics().then(setUsage).catch(() => null),
+      apiGetCorrectionPatterns().then(setCorrections).catch(() => null),
+      apiGetRecommendations().then(r => setRecs(r.recommendations || [])).catch(() => null),
     ]).finally(() => setLoading(false));
   }, []);
 

@@ -8,9 +8,10 @@ interface Props {
   className?: string;
   chatRef?: React.RefObject<HTMLDivElement | null>;
   onMenuToggle?: () => void;
+  pageTitle?: string;
 }
 
-export default function TopBar({ className = '', chatRef, onMenuToggle }: Props) {
+export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitle }: Props) {
   const { user, logout } = useAuthStore();
   const stats = useAnalysisStore((s) => s.stats);
   const messages = useAnalysisStore((s) => s.messages);
@@ -288,11 +289,11 @@ export default function TopBar({ className = '', chatRef, onMenuToggle }: Props)
           className="font-display font-medium text-sm md:text-base text-doc-text shrink-0"
           style={{ fontFamily: 'DM Sans', fontWeight: 400, color: 'var(--text-bright)' }}
         >
-          Analysis
+          {pageTitle || 'Analysis'}
         </span>
         {stats && (
           <span className="text-[10px] md:text-[11px] text-doc-text-muted hidden sm:inline truncate">
-            {stats.documents} docs · {stats.chunks} chunks · {stats.queries} queries
+            {stats.documents} docs · {stats.queries} queries
           </span>
         )}
       </div>

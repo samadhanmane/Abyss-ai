@@ -79,6 +79,31 @@ export default function DashboardPage() {
   return (
     <>
       <div className="max-w-5xl mx-auto">
+        {/* Onboarding banner — first visit with no documents */}
+        {documents.length === 0 && !localStorage.getItem('aidd_onboarding_dismissed') && (
+          <div className="glass rounded-2xl px-5 py-4 mb-5 flex flex-col sm:flex-row items-start sm:items-center gap-3"
+            style={{ border: '1px solid rgba(0,180,216,0.20)' }}>
+            <div className="flex-1">
+              <p className="text-[14px] font-medium mb-1" style={{ color: 'var(--text-bright)' }}>Getting Started</p>
+              <p className="text-[12px]" style={{ color: 'var(--text-mid)' }}>
+                Upload documents → Ask questions → Get AI-powered due diligence analysis
+              </p>
+            </div>
+            <div className="flex gap-2 shrink-0">
+              <button onClick={() => navigate('/upload')}
+                className="pressable rounded-xl px-4 py-2 text-[12px] font-medium active:scale-95"
+                style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+                Upload Documents
+              </button>
+              <button onClick={() => { localStorage.setItem('aidd_onboarding_dismissed', '1'); }}
+                className="pressable rounded-xl px-3 py-2 text-[11px] active:scale-95"
+                style={{ color: 'var(--text-abyss)' }}>
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Re-run analysis prompt */}
         {result && !showRerun && (
           <div className="flex justify-end mb-2">

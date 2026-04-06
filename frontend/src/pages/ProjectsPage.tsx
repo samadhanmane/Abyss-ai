@@ -314,7 +314,7 @@ export default function ProjectsPage() {
 
                   {/* Action buttons — visible on hover */}
                   {editingId !== p.id && deletingId !== p.id && (
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-2" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity ml-2" onClick={e => e.stopPropagation()}>
                       <button
                         onClick={() => { setEditingId(p.id); setEditName(p.name); }}
                         className="pressable rounded-full p-1.5 hover:bg-[rgba(128,14,19,0.14)]"

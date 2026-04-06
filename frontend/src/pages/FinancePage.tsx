@@ -16,7 +16,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const CHART_LABELS: Record<string, string> = {
-  skr03: 'SKR 03', skr04: 'SKR 04', custom: 'Custom', unknown: 'Unknown',
+  skr03: 'SKR 03 (German Standard)', skr04: 'SKR 04 (German Standard)', custom: 'Custom', unknown: 'Unknown',
 };
 
 const TREND_ICONS: Record<string, { icon: string; color: string }> = {
@@ -36,6 +36,7 @@ export default function FinancePage() {
   const [variance, setVariance] = useState<Record<string, VarianceCategory> | null>(null);
   const [periods, setPeriods] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState('');
   const [tab, setTab] = useState<Tab>('overview');
@@ -50,16 +51,19 @@ export default function FinancePage() {
   const loadAll = async () => {
     if (!project) return;
     setLoading(true);
+    setLoadError('');
     try {
       const [ds, v, m] = await Promise.all([
         apiListFinancialDatasets(project.id),
-        apiGetVarianceAnalysis(project.id).catch(() => ({ status: 'no_data', categories: null, periods: [] })),
+        apiGetVarianceAnalysis(project.id).catch(() => ({ status: 'no_data', categories: null, periods: [] as string[] })),
         apiGetFinancialMetrics(project.id).catch(() => ({ status: 'no_data', metrics: [] })),
       ]);
       setDatasets(ds);
       if (v.categories) setVariance(v.categories);
       if (v.periods) setPeriods(v.periods);
       setMetrics(m.metrics || []);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Failed to load financial data');
     } finally {
       setLoading(false);
     }
