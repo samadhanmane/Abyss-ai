@@ -20,34 +20,33 @@ A multi-party Virtual Data Room (VDR) platform for mergers & acquisitions due di
 │                FRONTEND (React 18 + TypeScript + Vite 8)        │
 │  Auth → Perspective → Projects → Data Room / Q&A / Audit       │
 │  UI: shadcn/ui + Tailwind  |  State: Zustand + React Query     │
-│  Theme: Ocean/abyss dark + light toggle                        │
+│  Theme: Ocean dark + Sunny light  |  Code-split (React.lazy)   │
 └─────────────────────────┬───────────────────────────────────────┘
                           │ REST API (JWT Auth)
 ┌─────────────────────────▼───────────────────────────────────────┐
 │                   BACKEND (FastAPI + async)                      │
 │                                                                  │
 │  Auth ─ Projects ─ Teams ─ Documents ─ Requests ─ Queries       │
-│  Folders ─ DD Tests ─ Custom Routines ─ Planning ─ Export       │
+│  Folders ─ DD Tests ─ Routines ─ Planning ─ Finance ─ Export    │
+│  Knowledge ─ Self-Improvement ─ VDR Security                    │
 │                                                                  │
 │  ┌────────────────────────────────────────────────────────────┐  │
 │  │         OCR → Chunker → Embeddings → Vector Store          │  │
-│  │    (PyMuPDF / Tesseract → Semantic Split → Pinecone)       │  │
+│  │    (PyMuPDF / Tesseract → Semantic Split → Pinecone EU)    │  │
 │  └────────────────────────────────────────────────────────────┘  │
 │                                                                  │
 │  ┌────────────────────────────────────────────────────────────┐  │
 │  │              AI PIPELINE (8-Step State Machine)             │  │
 │  │  Rewrite → Classify → Retrieve → Completeness              │  │
-│  │  → Think (Groq Llama 3.3 70B) → Audit → Structure → Done  │  │
-│  └────────────────────────────────────────────────────────────┘  │
-│                                                                  │
-│  ┌────────────────────────────────────────────────────────────┐  │
-│  │  Audit Trail Middleware — logs all actions with user/IP     │  │
+│  │  → Think (Groq) → Audit → Structure → Done                 │  │
+│  │  + Review feedback injected into system prompt              │  │
 │  └────────────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────────────┘
          │                │                 │
    ┌─────▼──────┐  ┌──────▼───────┐  ┌─────▼──────────┐
    │ Supabase   │  │   Pinecone   │  │ Supabase       │
    │ PostgreSQL │  │  (vectors)   │  │ Storage (files) │
+   │  (EU)      │  │  (EU)        │  │  (EU)          │
    └────────────┘  └──────────────┘  └────────────────┘
 ```
 
@@ -55,114 +54,182 @@ A multi-party Virtual Data Room (VDR) platform for mergers & acquisitions due di
 
 | Layer | Technology |
 |-------|-----------|
-| **Frontend** | React 18.3 + TypeScript + Vite 8 (SWC) |
+| **Frontend** | React 18.3 + TypeScript + Vite 8 (SWC), code-split via React.lazy |
 | **UI** | shadcn/ui + Tailwind CSS + Radix UI + Framer Motion |
-| **State** | Zustand 5 + TanStack React Query 5 |
+| **State** | Zustand 5 + TanStack React Query 5 (5-min staleTime cache) |
 | **Forms** | React Hook Form 7 + Zod validation |
-| **Export** | jsPDF + html2canvas (PDF), docx/xlsx server-side |
+| **Theme** | Dark (ocean abyss) + Light (sunny ocean) with smooth 400ms transition |
+| **Export** | jsPDF + html2canvas (PDF), python-docx (DOCX), openpyxl (XLSX) |
 | **Backend** | FastAPI 0.115 + Uvicorn (fully async) |
-| **Database** | Supabase PostgreSQL (SQLAlchemy AsyncSession + asyncpg) |
-| **File Storage** | Supabase Storage (with local fallback) |
+| **Database** | Supabase PostgreSQL EU (SQLAlchemy AsyncSession + asyncpg) |
+| **File Storage** | Supabase Storage EU (with local fallback) |
 | **LLM** | Groq — Llama 3.3 70B Versatile |
 | **Embeddings** | sentence-transformers (all-MiniLM-L6-v2), 384-dim, local |
-| **Vector DB** | Pinecone serverless (local in-memory fallback) |
+| **Vector DB** | Pinecone serverless EU (local in-memory fallback) |
 | **OCR** | PyMuPDF + Tesseract (digital + scanned PDFs, images) |
-| **Auth** | JWT (python-jose) + bcrypt + Google OAuth |
-| **Email** | Resend (verification + password reset) |
+| **Auth** | JWT (python-jose) + bcrypt + Google OAuth + email verification |
+| **Email** | Brevo (verification, password reset, project invitations) |
 
-## Key Features
+## All 11 Modules
 
-### Multi-Party VDR
-- **3 project roles:** Admin, Buy Side (Legal / Tax / Commercial sub-roles), Sell Side
-- **2 invite codes per project:** `BUY-xxx` and `SELL-xxx` — code determines side automatically
-- **Role-based permissions:** Each role sees only relevant workstreams and features
-- **Team management:** View members, invite codes, role badges
+### 1. Auth Module
+- Register, login, Google OAuth, email verification (Brevo), password reset
+- 8 analyst perspectives (set once, changeable from sidebar)
+- 5 project roles: Admin, Buy Side (Legal/Tax/Commercial), Sell Side
+- Email-based project invitations (admin sends, user accepts/declines)
+- Session management with global 401 redirect
 
-### 8 Analyst Perspectives
-Chosen once after signup, changeable anytime from the sidebar. Shapes how AI analyses documents:
+### 2. Project Module
+- Create, rename, delete projects with extended fields (legal form, deal type, country, employees, revenue, deal value)
+- Email invitation system (replaced invite codes)
+- Team management with role badges and activity feed
+- VDR security settings (watermarks, download restrictions per role)
 
-| Perspective | Focus Areas |
-|------------|-------------|
-| **VC Analyst** | Valuation, market sizing, unit economics, founder risk, cap table |
-| **Forensic Accountant** | Financial irregularities, fraud detection, earnings management |
-| **Investment Banker** | Deal structure, comparable analysis, synergies, transaction risks |
-| **Tech Lead** | Architecture, security, tech debt, IP risks, infrastructure |
-| **Corporate Lawyer** | Contracts, compliance, litigation, change-of-control clauses |
-| **Ops Expert** | Supply chain, processes, scalability, key person dependencies |
-| **Strategy Consultant** | Market positioning, competitive dynamics, growth strategy |
-| **Tax Strategist** | Tax structure, transfer pricing, cross-border exposure, R&D credits |
-
-### Document Management
+### 3. DMS Module (Data Room)
 - Upload PDFs, DOCX, XLSX, CSV, images, plain text
-- Nested folder upload (preserves directory structure)
-- Document versioning (detects same-name re-uploads)
-- AI auto-tagging by content type
-- Full-text search across all documents
-- Language detection (responds in document language: EN, DE, FR, etc.)
+- Nested folder structure with directory upload
+- Document versioning, AI auto-tagging, full-text search
+- Professional list-view file manager
+- Language detection (AI responds in document language)
+- Document watermarks (username + date overlay, configurable)
 
-### AI Analysis Pipeline (8 Steps)
-1. **Rewrite Query** — Optimizes for better retrieval + decomposes into sub-questions
-2. **Classify Complexity** — Simple vs complex, sets completeness threshold
-3. **Retrieve Documents** — Vector search across project documents (top 10 chunks)
-4. **Check Completeness** — Enough data? If not, tells user what's missing
-5. **Think** — Deep analysis with perspective-specific prompt, every claim cited
-6. **Audit** — Hallucination check, flags unsupported claims
-7. **Structure Output** — JSON: findings, red flags, metrics, recommendations, sources
-8. **Complete** — Save results + pipeline steps to DB with timing
+### 4. OCR Module
+- PyMuPDF for digital PDFs, Tesseract for scanned documents
+- python-docx for Word, pandas + openpyxl for Excel/CSV
+- Semantic chunking (1200 chars, 150 overlap) → Pinecone indexing
+- Reprocess-all endpoint for failed documents
 
-### Human-in-the-Loop Review
-- Every AI output gets a review banner: Approve / Edit / Reject
-- Applies to Q&A answers, DD test results, and audit findings
-- Reviewer name + timestamp + notes stored for compliance
+### 5. Agent Module (AI Pipeline)
+- 8-step pipeline: Rewrite → Classify → Retrieve → Completeness → Think → Audit → Structure → Complete
+- 8 perspective-specific system prompts
+- Citation enforcement, confidence scoring, red flag detection
+- Human-in-the-Loop review (Approve/Edit/Reject) on all AI outputs
+- Review feedback injected into system prompt (AI learns from corrections)
 
-### Request List
-- Buy side creates document requests by workstream (Legal / Tax / Commercial)
-- Sell side uploads documents directly against each request
-- Import request lists from text files
-- Status tracking: Requested → Uploaded → Under Review → Approved
+### 6. Planning Module
+- Interactive AI-guided audit planning dialog
+- AI analyzes project profile, asks 4-6 targeted risk questions
+- Auto-generates DD request list by workstream
+- Sessions persisted — visible to all team members
+- Past sessions viewable in read-only mode
 
-### Audit & Compliance
-- **Completeness Audit** — AI checks if all required DD areas are covered
-- **Per-Field Tests** — Individual due diligence tests with pass/fail/warning scoring
-- **Custom Routines** — User-defined test prompts run against the document corpus
-- **Activity Log** — Full audit trail: who did what, when, from which IP
-- **Cookie Consent + Privacy Policy** (GDPR)
+### 7. Finance Module
+- Upload accounting data (Excel/CSV), auto-detect SKR 03/SKR 04
+- Range-based account mapping (100+ German standard account ranges)
+- Journal entry format support (debit/credit per row)
+- Balance sheet items excluded from P&L automatically
+- Variance analysis: Month-over-Month, Year-over-Year, anomaly detection (>30%)
+- Key metrics: EBITDA margin, gross margin, net margin, personnel ratio, equity ratio, ROA
 
-### Interactive Planning
-- AI-guided audit planning dialog
-- Generates structured DD work plan based on project context
+### 8. Report Module
+- PDF export: Q&A analysis with structured findings, TOC, confidence bars
+- DOCX export: Full DD report with request list, test results, Q&A summary
+- XLSX export: Workstream sheets with status, scores, findings
+- Editable executive summary (write or AI-generate before export)
+- Download restrictions enforceable per role
 
-### Export
-- **PDF** — Full report with editable executive summary
-- **DOCX** — Word document with structured findings
-- **XLSX** — Spreadsheet with all test results and data
+### 9. Knowledge Module
+- 20 built-in IDW/M&A standards (Legal, Tax, Commercial, General)
+- Auto-seeded on first access, filterable by category
+- AI-generated cross-project insights ("Generate Insights" button)
+- User-level, accessible from Projects page
 
-## Pages
+### 10. Audit Module
+- Completeness audit: AI cross-checks documents against request list
+- Per-field DD tests with pass/fail/warning scoring
+- Custom test routines with user-defined prompts
+- Results persisted — load on revisit, shows "Last run by [name]"
+- Activity log: human-readable action labels, user/IP tracking
+- Cookie consent + GDPR privacy policy
+
+### 11. Self-Improvement Module
+- Usage analytics: projects, queries, uploads, tests, reviews
+- 30-day activity heatmap
+- AI review patterns: approve/edit/reject rates with contextual messages
+- Actionable recommendations: missing docs, open requests, unrun audits
+- User-level, accessible from Projects page
+
+## Performance
+
+| Optimization | Effect |
+|-------------|--------|
+| **Route-based code splitting** | Main bundle 970KB → 361KB (63% smaller). Each page loads on-demand. |
+| **Hover preloading** | Page chunks preload on sidebar hover — zero blink on first visit. |
+| **React Query cache** | 5-min staleTime, no refetch on tab switch. Data survives page navigation. |
+| **Splash skip** | Repeat visits within session skip 4s splash animation. |
+| **Smart polling** | Exponential backoff (2s → 30s), stops when idle. Zero requests when nothing processing. |
+| **Theme transition** | Temporary 400ms CSS transition class — only color/bg/border, no layout cost. |
+
+## Pages (21 total)
 
 | Page | Route | Description |
 |------|-------|-------------|
 | Sign In | `/signin` | Email/password + Google OAuth |
-| Sign Up | `/signup` | Registration with password strength meter |
-| Perspective | `/role` | 8 analyst perspectives (shown once after first login) |
-| Projects | `/projects` | Create, rename, delete, join via invite code |
+| Sign Up | `/signup` | Registration with password strength checklist |
+| Verify Pending | `/verify-pending` | Email verification waiting page with resend |
+| Verify Email | `/verify-email` | Token verification from email link |
+| Forgot Password | `/forgot-password` | Request password reset email |
+| Reset Password | `/reset-password` | Set new password with strength checklist |
+| Perspective | `/role` | 8 analyst perspectives (shown once after signup) |
+| Projects | `/projects` | Create projects, accept/decline invitations |
+| Knowledge | `/knowledge` | DD standards + AI cross-project insights |
+| Insights | `/insights` | Usage analytics + AI review patterns |
 | Q&A | `/dashboard` | AI query interface with branching conversations |
-| Planning | `/planning` | Interactive audit planning dialog |
+| Planning | `/planning` | Interactive audit planning with session history |
 | Requests | `/requests` | Request list with workstream tabs + per-item upload |
-| Data Room | `/dataroom` | File manager with folders, search, versions, tags |
-| Audit | `/audit` | Completeness audit, per-field tests, custom routines |
-| Activity Log | `/activity` | Full audit trail with human-readable actions |
+| Data Room | `/dataroom` | File manager with folders, search, versions, watermarks |
+| Finance | `/finance` | Accounting import, variance analysis, key metrics |
+| Audit | `/audit` | Completeness audit, field tests, custom routines |
 | Upload | `/upload` | Drag & drop upload with progress tracking |
-| Team | `/team` | Members list + BUY/SELL invite codes |
+| Activity | `/activity` | Full audit trail with human-readable actions |
+| Team | `/team` | Members, invitations, VDR security settings, activity feed |
 | Privacy | `/privacy` | GDPR privacy policy |
+| 404 | `*` | Not found page |
+
+## Database Schema (19 Tables)
+
+| Table | Purpose |
+|-------|---------|
+| **users** | Accounts with perspective (8 types), email verification |
+| **projects** | Deal containers with extended fields, VDR security settings |
+| **project_members** | Per-project role assignments (admin/buy/sell) |
+| **project_invites** | Email invitations with accept/decline status |
+| **documents** | Files with versioning, tags, language, OCR status |
+| **chunks** | Indexed text segments with Pinecone IDs + page numbers |
+| **folders** | Nested folder structure for data room |
+| **conversations** | Chat thread branches per project/user |
+| **queries** | Questions + pipeline state + Human-in-the-Loop review |
+| **pipeline_steps** | Step-by-step tracking with I/O + duration |
+| **request_items** | DD request list items with workstream + status |
+| **dd_test_results** | Due diligence test results with findings |
+| **test_routines** | User-defined custom test prompts |
+| **audit_logs** | Full activity trail: who, what, when, IP |
+| **audit_results** | Saved completeness audit results with history |
+| **planning_sessions** | Persisted planning conversations |
+| **financial_datasets** | Uploaded accounting files metadata |
+| **financial_entries** | Parsed accounting line items |
+| **knowledge_entries** | DD standards + AI-generated insights |
+
+**Enums:** `UserRole` (5), `Perspective` (8), `Workstream` (4), `InviteStatus` (4), `DocStatus` (4), `QueryStatus` (9), `RequestStatus` (5), `Severity` (5)
+
+## Environment Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `DATABASE_URL` | Yes | PostgreSQL connection (async: `postgresql+asyncpg://...`) |
+| `JWT_SECRET` | Yes | Secret key for JWT tokens |
+| `GROQ_API_KEY` | Yes | Groq API key for Llama 3.3 70B |
+| `SUPABASE_URL` | Yes | Supabase project URL |
+| `SUPABASE_SERVICE_KEY` | Yes | Supabase service role key |
+| `BREVO_API_KEY` | Yes | Brevo API key for transactional emails |
+| `BREVO_FROM_EMAIL` | Yes | Verified sender email address |
+| `FRONTEND_URL` | Yes | Frontend URL for email links |
+| `PINECONE_API_KEY` | No | Pinecone API key (falls back to local) |
+| `PINECONE_REGION` | No | Pinecone region (default: `eu-west-1`) |
+| `GOOGLE_CLIENT_ID` | No | Google OAuth client ID |
+| `EMBEDDING_MODEL` | No | Embedding model (default: `all-MiniLM-L6-v2`) |
 
 ## Quick Start
-
-### Prerequisites
-- Python 3.12+
-- Node.js 18+
-- Tesseract (optional, for scanned image OCR)
-
-### Setup
 
 ```bash
 # 1. Clone
@@ -179,196 +246,26 @@ cd frontend && npm install && cd ..
 
 # 4. Configure
 cp .env.example .env
-# Edit .env with your keys:
-#   DATABASE_URL        — Supabase PostgreSQL connection string
-#   GROQ_API_KEY        — Groq API key
-#   PINECONE_API_KEY    — Pinecone API key (optional, has local fallback)
-#   SUPABASE_URL        — Supabase project URL
-#   SUPABASE_SERVICE_KEY — Supabase service role key
-#   JWT_SECRET          — Any random string for signing tokens
+# Edit .env with your keys
 
 # 5. Run backend
 uvicorn backend.main:app --reload --port 8000
 
 # 6. Run frontend (new terminal)
 cd frontend && npm run dev
-
-# Open http://localhost:5173
-# API docs at http://localhost:8000/docs
 ```
-
-## Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `DATABASE_URL` | Yes | PostgreSQL connection (async: `postgresql+asyncpg://...`) |
-| `JWT_SECRET` | Yes | Secret key for JWT tokens |
-| `GROQ_API_KEY` | Yes | Groq API key for Llama 3.3 70B |
-| `SUPABASE_URL` | Yes | Supabase project URL |
-| `SUPABASE_SERVICE_KEY` | Yes | Supabase service role key |
-| `SUPABASE_BUCKET` | No | Storage bucket name (default: `documents`) |
-| `PINECONE_API_KEY` | No | Pinecone API key (falls back to local vector store) |
-| `PINECONE_INDEX` | No | Pinecone index name (default: `aidd-docs`) |
-| `REDIS_URL` | No | Redis connection for caching |
-| `EMBEDDING_MODEL` | No | Embedding model (default: `all-MiniLM-L6-v2`) |
-| `UPLOAD_DIR` | No | Local upload directory (default: `./uploads`) |
-| `MAX_FILE_MB` | No | Max file size in MB (default: `100`) |
-
-## API Endpoints (50+)
-
-### Authentication
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/auth/register` | Create account |
-| POST | `/api/auth/login` | Sign in (returns JWT) |
-| POST | `/api/auth/google` | Google OAuth sign-in |
-| GET | `/api/auth/me` | Current user info + perspective |
-| PUT | `/api/auth/role` | Update project role |
-| PUT | `/api/auth/perspective` | Set/change analyst perspective |
-| GET | `/api/auth/verify-email` | Email verification |
-| POST | `/api/auth/forgot-password` | Request password reset |
-| POST | `/api/auth/reset-password` | Reset with token |
-
-### Projects & Teams
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/projects` | Create project (generates BUY/SELL invite codes) |
-| GET | `/api/projects` | List user's projects |
-| PUT | `/api/projects/{id}` | Rename project |
-| DELETE | `/api/projects/{id}` | Delete project |
-| POST | `/api/projects/join` | Join via invite code |
-| GET | `/api/projects/{id}/team` | List team members |
-| GET | `/api/projects/{id}/my-role` | Get current user's role + features |
-
-### Documents & Data Room
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/documents/upload` | Upload file (multipart) |
-| POST | `/api/documents/{id}/process` | Trigger OCR + embed pipeline |
-| GET | `/api/documents/project/{id}` | List documents with status |
-| GET | `/api/documents/{id}/content` | Full extracted text by page |
-| GET | `/api/documents/search/{project_id}` | Full-text search |
-| DELETE | `/api/documents/{id}` | Remove from Pinecone + DB + storage |
-| POST | `/api/folders` | Create folder |
-| GET | `/api/folders/project/{id}` | List folders |
-
-### Request List
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/requests` | Create request item |
-| GET | `/api/requests/project/{id}` | List requests (filterable by workstream) |
-| PUT | `/api/requests/{id}` | Update status/notes |
-| POST | `/api/requests/import` | Import from text file |
-
-### Queries & Conversations
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/queries` | Submit question (runs 8-step pipeline) |
-| GET | `/api/queries/project/{id}` | List all project queries |
-| PUT | `/api/queries/{id}/review` | Human-in-the-Loop review |
-| POST | `/api/conversations` | Create conversation branch |
-| GET | `/api/conversations/project/{id}` | List conversations |
-| DELETE | `/api/conversations/{id}` | Delete conversation |
-
-### Audit & DD Tests
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/audit/project/{id}` | Run completeness audit |
-| GET | `/api/dd-tests/project/{id}` | List DD test results |
-| POST | `/api/dd-tests/run` | Run specific DD test |
-| POST | `/api/dd-tests/routines` | Create custom test routine |
-| POST | `/api/dd-tests/routines/{id}/run` | Run custom routine |
-
-### Export & Stats
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/export/{project_id}/pdf` | Export PDF report |
-| GET | `/api/export/{project_id}/docx` | Export DOCX report |
-| GET | `/api/export/{project_id}/xlsx` | Export XLSX data |
-| GET | `/api/stats/project/{id}` | Document, chunk, query counts |
-| GET | `/api/stats/project/{id}/insights` | Aggregate findings + risk score |
-
-## Database Schema (13 Tables)
-
-| Table | Purpose |
-|-------|---------|
-| **users** | Accounts with perspective (8 types) + project role |
-| **projects** | Deal containers with BUY/SELL invite codes, extended fields |
-| **project_members** | Per-project role assignments (admin/buy/sell) |
-| **documents** | Files with versioning, tags, language, OCR status lifecycle |
-| **chunks** | Indexed text segments with Pinecone IDs + page numbers |
-| **folders** | Nested folder structure for data room |
-| **conversations** | Chat thread branches per project/user |
-| **queries** | Questions + full pipeline state + Human-in-the-Loop review |
-| **pipeline_steps** | Step-by-step tracking with I/O + duration |
-| **request_items** | DD request list items with workstream + status |
-| **dd_test_results** | Due diligence test pass/fail/warning with findings |
-| **test_routines** | User-defined custom test prompts |
-| **audit_logs** | Full activity trail: who, what, when, IP |
-
-**Enums:** `UserRole` (5), `Perspective` (8), `Workstream` (4), `DocStatus` (4), `QueryStatus` (9), `RequestStatus` (5), `Severity` (5)
 
 ## Deployment
 
-### Backend — HuggingFace Spaces (Docker)
-```bash
-git remote add hf https://huggingface.co/spaces/<user>/<space>
-git push hf main
-```
-
-### Frontend — Vercel
-```bash
-cd frontend
-npx vercel --prod
-```
-
-Set `VITE_API_URL` environment variable in Vercel to point to your backend URL.
-
-## File Structure
-
-```
-AI-Due-Diligence/
-├── backend/
-│   ├── core/
-│   │   ├── config.py          # Pydantic settings from .env
-│   │   ├── database.py        # Async SQLAlchemy engine + session
-│   │   ├── models.py          # 13 models + 7 enums
-│   │   ├── security.py        # JWT + bcrypt
-│   │   ├── permissions.py     # Role → workstream/feature mapping
-│   │   ├── storage.py         # Supabase Storage + local fallback
-│   │   └── email.py           # Resend email service
-│   ├── modules/
-│   │   ├── ocr/
-│   │   │   ├── processor.py   # PDF/image/DOCX/Excel text extraction
-│   │   │   ├── chunker.py     # Semantic chunking (1200 chars, 150 overlap)
-│   │   │   └── vector_store.py # Pinecone upsert/search + local fallback
-│   │   └── agent/
-│   │       └── pipeline.py    # 8-step analysis + 8 perspective prompts
-│   └── main.py                # FastAPI app — 50+ endpoints + middleware
-├── frontend/
-│   ├── src/
-│   │   ├── pages/             # 19 pages
-│   │   ├── components/
-│   │   │   ├── layout/        # NavSidebar, TopBar, ProjectLayout
-│   │   │   ├── ocean/         # Particle canvas + depth effects
-│   │   │   ├── report/        # Stats, risk, confidence, pipeline tracker
-│   │   │   ├── chat/          # Chat interface + structured answers
-│   │   │   ├── analysis/      # SWOT, sentiment views
-│   │   │   ├── requestlist/   # Request list with workstream tabs
-│   │   │   ├── upload/        # Upload zone, progress, file cards
-│   │   │   ├── doc/           # Document viewer with page nav
-│   │   │   └── ui/            # 50+ shadcn/ui + custom components
-│   │   ├── api/client.ts      # REST client with retry + auth
-│   │   ├── store/             # Zustand stores (auth + analysis)
-│   │   └── hooks/             # useSmartPoll, useDocViewer, etc.
-│   ├── vite.config.ts
-│   └── package.json
-├── Dockerfile
-├── docker-compose.yml
-├── requirements.txt
-├── .env.example
-└── README.md
-```
+| Service | Platform | Region |
+|---------|----------|--------|
+| Backend | HuggingFace Spaces (Docker) | EU |
+| Frontend | Vercel (Edge CDN) | Global |
+| Database | Supabase PostgreSQL | EU West (Paris) |
+| File Storage | Supabase Storage | EU |
+| Vector DB | Pinecone | EU West (Ireland) |
+| Email | Brevo | Global |
+| Redis | Upstash | EU |
 
 ## License
 
