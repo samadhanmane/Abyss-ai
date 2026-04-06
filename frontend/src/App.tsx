@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -8,34 +8,44 @@ import { useAuthStore } from "@/store/analysisStore";
 import SplashScreen from "@/components/SplashScreen";
 import OceanBackground from "@/components/ocean/OceanBackground";
 import ProjectLayout from "@/components/layout/ProjectLayout";
+import { PageLoading } from "@/components/ui/PageLoader";
 
-// Auth pages
-import SignInPage from "./pages/SignInPage";
-import SignUpPage from "./pages/SignUpPage";
-import VerifyEmailPage from "./pages/VerifyEmailPage";
-import ForgotPasswordPage from "./pages/ForgotPasswordPage";
-import ResetPasswordPage from "./pages/ResetPasswordPage";
-import VerifyPendingPage from "./pages/VerifyPendingPage";
+// Auth pages — lazy loaded
+const SignInPage = lazy(() => import("./pages/SignInPage"));
+const SignUpPage = lazy(() => import("./pages/SignUpPage"));
+const VerifyEmailPage = lazy(() => import("./pages/VerifyEmailPage"));
+const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
+const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
+const VerifyPendingPage = lazy(() => import("./pages/VerifyPendingPage"));
 
-// App pages
-import RoleSelectPage from "./pages/RoleSelectPage";
-import ProjectsPage from "./pages/ProjectsPage";
-import DashboardPage from "./pages/DashboardPage";
-import RequestsPage from "./pages/RequestsPage";
-import DataRoomPage from "./pages/DataRoomPage";
-import UploadPage2 from "./pages/UploadPage2";
-import AuditPage from "./pages/AuditPage";
-import PlanningPage from "./pages/PlanningPage";
-import AuditTrailPage from "./pages/AuditTrailPage";
-import FinancePage from "./pages/FinancePage";
-import KnowledgePage from "./pages/KnowledgePage";
-import InsightsPage from "./pages/InsightsPage";
-import TeamPage from "./pages/TeamPage";
-import PrivacyPage from "./pages/PrivacyPage";
-import NotFound from "./pages/NotFound";
+// App pages — lazy loaded
+const RoleSelectPage = lazy(() => import("./pages/RoleSelectPage"));
+const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
+const DashboardPage = lazy(() => import("./pages/DashboardPage"));
+const RequestsPage = lazy(() => import("./pages/RequestsPage"));
+const DataRoomPage = lazy(() => import("./pages/DataRoomPage"));
+const UploadPage2 = lazy(() => import("./pages/UploadPage2"));
+const AuditPage = lazy(() => import("./pages/AuditPage"));
+const PlanningPage = lazy(() => import("./pages/PlanningPage"));
+const AuditTrailPage = lazy(() => import("./pages/AuditTrailPage"));
+const FinancePage = lazy(() => import("./pages/FinancePage"));
+const KnowledgePage = lazy(() => import("./pages/KnowledgePage"));
+const InsightsPage = lazy(() => import("./pages/InsightsPage"));
+const TeamPage = lazy(() => import("./pages/TeamPage"));
+const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 import CookieConsent from "./components/ui/CookieConsent";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000,      // 5 min — don't refetch if data is less than 5 min old
+      gcTime: 10 * 60 * 1000,         // 10 min — keep unused data in cache for 10 min
+      refetchOnWindowFocus: false,     // Don't refetch when user tabs back
+      retry: 1,                       // Only retry once on failure
+    },
+  },
+});
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -66,8 +76,12 @@ function WithProjectLayout({ children }: { children: React.ReactNode }) {
 
 function AppInner() {
   const { loadUser } = useAuthStore();
-  const [showSplash, setShowSplash] = useState(true);
-  const handleSplashDone = useCallback(() => setShowSplash(false), []);
+  // Skip splash on repeat visits within this browser session
+  const [showSplash, setShowSplash] = useState(() => !sessionStorage.getItem('aidd_splash_done'));
+  const handleSplashDone = useCallback(() => {
+    setShowSplash(false);
+    sessionStorage.setItem('aidd_splash_done', '1');
+  }, []);
 
   useEffect(() => {
     loadUser();
@@ -81,6 +95,7 @@ function AppInner() {
       {showSplash && <SplashScreen onComplete={handleSplashDone} />}
       <OceanBackground />
       <BrowserRouter>
+        <Suspense fallback={<PageLoading text="" />}>
         <Routes>
           {/* Auth */}
           <Route path="/signin" element={<SignInPage />} />
@@ -113,6 +128,7 @@ function AppInner() {
           <Route path="/" element={<RequireAuth><Navigate to="/projects" /></RequireAuth>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </>
   );
