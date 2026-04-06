@@ -1,8 +1,22 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAnalysisStore, useAuthStore } from '@/store/analysisStore';
 import { apiGetMyRole } from '@/api/client';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+
+// Preload page chunks on hover so they're ready when clicked
+const PAGE_PRELOADS: Record<string, () => Promise<unknown>> = {
+  '/dashboard': () => import('@/pages/DashboardPage'),
+  '/planning': () => import('@/pages/PlanningPage'),
+  '/requests': () => import('@/pages/RequestsPage'),
+  '/dataroom': () => import('@/pages/DataRoomPage'),
+  '/finance': () => import('@/pages/FinancePage'),
+  '/audit': () => import('@/pages/AuditPage'),
+  '/upload': () => import('@/pages/UploadPage2'),
+  '/activity': () => import('@/pages/AuditTrailPage'),
+  '/team': () => import('@/pages/TeamPage'),
+};
+const preloaded = new Set<string>();
 
 interface Props {
   mobileOpen: boolean;
@@ -83,8 +97,17 @@ export default function NavSidebar({ mobileOpen, onClose }: Props) {
 
   const handleNav = (path: string) => {
     navigate(path);
-    onClose(); // close mobile drawer on navigate
+    onClose();
   };
+
+  const preloadPage = useCallback((path: string) => {
+    if (preloaded.has(path)) return;
+    const loader = PAGE_PRELOADS[path];
+    if (loader) {
+      preloaded.add(path);
+      loader();
+    }
+  }, []);
 
   const sidebarContent = (
     <div className="flex flex-col h-full">
@@ -122,6 +145,7 @@ export default function NavSidebar({ mobileOpen, onClose }: Props) {
             <button
               key={item.path}
               onClick={() => handleNav(item.path)}
+              onMouseEnter={() => preloadPage(item.path)}
               className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all active:scale-[0.98]"
               style={{
                 background: isActive ? 'rgba(0,180,216,0.10)' : 'transparent',
