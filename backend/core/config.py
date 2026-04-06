@@ -42,6 +42,7 @@ class Settings(BaseSettings):
 
     # Groq (free tier — Llama 3.3 70B)
     GROQ_API_KEY: str = ""
+    GROQ_API_KEYS: str = ""  # comma-separated fallback keys: "key1,key2,key3"
     LLM_MODEL: str = "llama-3.3-70b-versatile"
 
     # Pinecone

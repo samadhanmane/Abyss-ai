@@ -33,29 +33,63 @@ from backend.modules.ocr.vector_store import search_vectors
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-# ── LLM Client (Groq — Llama 3.3 70B) ────────────────
+# ── LLM Client (Groq — Llama 3.3 70B) with key rotation ──
 
-def get_llm():
-    if not settings.GROQ_API_KEY:
+def _get_api_keys() -> list[str]:
+    """Get all available Groq API keys (primary + fallbacks)."""
+    keys = []
+    if settings.GROQ_API_KEY:
+        keys.append(settings.GROQ_API_KEY)
+    if settings.GROQ_API_KEYS:
+        for k in settings.GROQ_API_KEYS.split(","):
+            k = k.strip()
+            if k and k not in keys:
+                keys.append(k)
+    if not keys:
         raise ValueError("GROQ_API_KEY not configured. Get a free key at https://console.groq.com")
-    return Groq(api_key=settings.GROQ_API_KEY)
+    return keys
+
+# Track which key to try next (persists across calls within the process)
+_current_key_index = 0
 
 
 def llm_call(system: str | None, user_msg: str, max_tokens: int = 1000) -> str:
-    """Unified LLM call wrapper. Returns the text response."""
-    client = get_llm()
+    """Unified LLM call with automatic key rotation on rate limit / token exhaustion."""
+    global _current_key_index
+    keys = _get_api_keys()
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": user_msg})
 
-    resp = client.chat.completions.create(
-        model=settings.LLM_MODEL,
-        messages=messages,
-        max_tokens=max_tokens,
-        temperature=0.1,
-    )
-    return resp.choices[0].message.content.strip()
+    last_error = None
+    for attempt in range(len(keys)):
+        key_index = (_current_key_index + attempt) % len(keys)
+        key = keys[key_index]
+        try:
+            client = Groq(api_key=key)
+            resp = client.chat.completions.create(
+                model=settings.LLM_MODEL,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=0.1,
+            )
+            # Success — remember this key for next call
+            _current_key_index = key_index
+            return resp.choices[0].message.content.strip()
+        except Exception as e:
+            last_error = e
+            err_msg = str(e).lower()
+            # Rotate on rate limit, quota exceeded, or auth errors
+            if any(k in err_msg for k in ["rate_limit", "rate limit", "quota", "429", "401", "insufficient", "exceeded", "invalid api key"]):
+                logger.warning(f"Groq key {key_index + 1}/{len(keys)} failed ({type(e).__name__}), rotating...")
+                _current_key_index = (key_index + 1) % len(keys)
+                continue
+            # Non-rate-limit errors: don't rotate, just raise
+            raise
+
+    # All keys exhausted
+    raise Exception(f"All {len(keys)} Groq API keys exhausted. Last error: {last_error}")
 
 
 # ── State Definition ───────────────────────────────────
