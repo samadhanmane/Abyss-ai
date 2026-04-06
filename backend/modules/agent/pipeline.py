@@ -199,11 +199,18 @@ ROLE_PROMPTS = {
 
 BASE_RULES = """
 CRITICAL RULES:
-1. ONLY use information from the provided document excerpts. NEVER speculate.
+1. ONLY use information from the provided document excerpts. NEVER speculate or extrapolate.
 2. Every claim MUST cite a specific source: [Source: filename, Page X].
-3. If evidence is insufficient, say "NOT_EVIDENCED" — never guess.
-4. Rate confidence 0-100 for each finding.
+3. If evidence is insufficient, say "NOT_EVIDENCED" — never guess or assume.
+4. Rate confidence 0-100 for each finding. Only include findings with confidence >= 60.
 5. Flag red flags with severity: critical/high/medium/low/info.
+
+DO NOT:
+- Do NOT create synthetic examples, hypothetical scenarios, or illustrative data.
+- Do NOT assume missing information is favorable — flag it as a gap.
+- Do NOT extrapolate trends, projections, or estimates beyond what documents state.
+- Do NOT reference general knowledge or industry benchmarks unless explicitly asked.
+- Do NOT provide legal, tax, or financial advice — only factual analysis of documents.
 """
 
 
@@ -379,8 +386,8 @@ Respond with ONLY this JSON, nothing else:
 
 # Completeness thresholds per complexity tier
 COMPLETENESS_THRESHOLDS = {
-    "simple": 0.15,  # Very forgiving — a single matching chunk is enough
-    "complex": 0.25, # Moderate — need some evidence but don't over-reject
+    "simple": 0.35,  # Factual queries — need at least one solid match
+    "complex": 0.50, # Analytical queries — need substantial evidence
 }
 
 
@@ -525,7 +532,7 @@ Provide a comprehensive due diligence analysis:
 5. Recommended next steps"""
 
     try:
-        state["raw_answer"] = llm_call(system, user_msg, max_tokens=4096)
+        state["raw_answer"] = llm_call(system, user_msg, max_tokens=2000)
         state["thinking_tokens"] = 0
     except Exception as e:
         logger.error(f"Think step failed: {e}")
@@ -549,7 +556,7 @@ def step_audit(state: PipelineState) -> PipelineState:
     t0 = time.time()
 
     chunks_text = "\n\n".join(
-        f"[{c['metadata']['filename']}, p.{c['metadata']['page_number']}]: {c['text'][:400]}"
+        f"[{c['metadata']['filename']}, p.{c['metadata']['page_number']}]: {c['text'][:800]}"
         for c in state["retrieved_chunks"]
     )
 
@@ -585,9 +592,19 @@ Respond in JSON:
 
         state["audit_passed"] = audit.get("passed", False)
         state["audit_details"] = audit
+        if not state["audit_passed"]:
+            # Append warning to answer so user sees it
+            halluc_count = audit.get("hallucination_count", 0)
+            unsupported = audit.get("unsupported_claims", [])
+            if halluc_count > 0 or unsupported:
+                warning = f"\n\n⚠️ AUDIT WARNING: {halluc_count} claim(s) could not be fully verified against source documents."
+                if unsupported:
+                    warning += " Unverified: " + "; ".join(str(c)[:80] for c in unsupported[:3])
+                state["raw_answer"] += warning
+            logger.warning(f"Audit flagged {halluc_count} potential hallucinations")
     except Exception as e:
-        logger.error(f"Audit failed: {e}")
-        state["audit_passed"] = True  # Don't block on audit failure
+        logger.error(f"Audit step error: {e}")
+        state["audit_passed"] = True  # Don't block on parse failure
         state["audit_details"] = {"error": str(e)}
         state["errors"].append(f"Audit error: {str(e)}")
 

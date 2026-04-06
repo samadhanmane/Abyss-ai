@@ -3745,19 +3745,29 @@ async def run_dd_test(
     except ValueError:
         raise HTTPException(400, "Invalid workstream")
 
-    # Get relevant chunks
-    chunk_query = select(Chunk.text, Document.original_name).join(
-        Document, Chunk.document_id == Document.id
-    ).where(Chunk.project_id == project_id)
+    # Get relevant chunks via vector search (not random sampling)
+    from backend.modules.ocr.vector_store import search_vectors
+    search_query = f"{test_name} {workstream} due diligence"
+    chunks = []
+    try:
+        vector_results = search_vectors(project_id, search_query, top_k=15)
+        if vector_results:
+            chunks = [{"text": r["text"], "filename": r["metadata"].get("filename", "Unknown")} for r in vector_results if r.get("text")]
+    except Exception:
+        pass
 
-    # Filter by workstream if possible
-    chunk_query = chunk_query.order_by(func.random()).limit(12)
-    chunks = (await db.execute(chunk_query)).all()
+    # Fallback to DB if vector search returned nothing
+    if not chunks:
+        db_chunks = (await db.execute(
+            select(Chunk.text, Document.original_name).join(Document, Chunk.document_id == Document.id)
+            .where(Chunk.project_id == project_id).limit(15)
+        )).all()
+        chunks = [{"text": r.text, "filename": r.original_name} for r in db_chunks]
 
     if not chunks:
         raise HTTPException(400, "No indexed documents found")
 
-    context = "\n\n---\n\n".join(f"[{r.original_name}]\n{r.text[:500]}" for r in chunks)
+    context = "\n\n---\n\n".join(f"[{c['filename']}]\n{c['text'][:600]}" for c in chunks[:15])
 
     # Build field-specific prompt
     ws_knowledge = DD_FIELD_PROMPTS.get(ws.value, DD_FIELD_PROMPTS["commercial"])
@@ -3908,18 +3918,26 @@ async def run_test_routine(routine_id: str, user: User = Depends(get_current_use
     if not routine:
         raise HTTPException(404, "Routine not found")
 
-    # Get chunks
-    chunks = (await db.execute(
-        select(Chunk.text, Document.original_name)
-        .join(Document, Chunk.document_id == Document.id)
-        .where(Chunk.project_id == routine.project_id)
-        .order_by(func.random()).limit(10)
-    )).all()
+    # Get relevant chunks via vector search
+    from backend.modules.ocr.vector_store import search_vectors
+    chunks = []
+    try:
+        vector_results = search_vectors(str(routine.project_id), routine.prompt[:200], top_k=15)
+        if vector_results:
+            chunks = [{"text": r["text"], "filename": r["metadata"].get("filename", "Unknown")} for r in vector_results if r.get("text")]
+    except Exception:
+        pass
+    if not chunks:
+        db_chunks = (await db.execute(
+            select(Chunk.text, Document.original_name).join(Document, Chunk.document_id == Document.id)
+            .where(Chunk.project_id == routine.project_id).limit(15)
+        )).all()
+        chunks = [{"text": r.text, "filename": r.original_name} for r in db_chunks]
 
     if not chunks:
         raise HTTPException(400, "No indexed documents")
 
-    context = "\n\n---\n\n".join(f"[{r.original_name}]\n{r.text[:500]}" for r in chunks)
+    context = "\n\n---\n\n".join(f"[{c['filename']}]\n{c['text'][:600]}" for c in chunks[:15])
 
     from backend.modules.agent.pipeline import llm_call
 

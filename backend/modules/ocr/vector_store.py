@@ -114,9 +114,10 @@ def upsert_chunks(project_id: str, chunks: list[dict]) -> int:
     return len(vectors)
 
 
-def search_vectors(project_id: str, query: str, top_k: int = 8) -> list[dict]:
+def search_vectors(project_id: str, query: str, top_k: int = 8, min_score: float = 0.3) -> list[dict]:
     """
     Search for relevant chunks. Returns list of {text, metadata, score}.
+    Filters out results below min_score threshold.
     """
     q_emb = embed_single(query)
     index = get_pinecone_index()
@@ -141,6 +142,7 @@ def search_vectors(project_id: str, query: str, top_k: int = 8) -> list[dict]:
                 "score": round(m.score, 4),
             }
             for m in results.matches
+            if m.score >= min_score  # Filter low-relevance chunks
         ]
     else:
         # Local cosine similarity search
