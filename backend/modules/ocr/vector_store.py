@@ -172,4 +172,5 @@ def search_vectors(project_id: str, query: str, top_k: int = 8, min_score: float
                 "score": round(sim, 4),
             }
             for sim, v in scores[:top_k]
+            if sim >= min_score
         ]
