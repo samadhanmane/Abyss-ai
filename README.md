@@ -233,7 +233,7 @@ A multi-party Virtual Data Room (VDR) platform for mergers & acquisitions due di
 
 ```bash
 # 1. Clone
-git clone https://github.com/SameerInfinity/AI-Due-Diligence.git
+git clone https://github.com/samadhanmane/Abyss-ai
 cd AI-Due-Diligence
 
 # 2. Backend
