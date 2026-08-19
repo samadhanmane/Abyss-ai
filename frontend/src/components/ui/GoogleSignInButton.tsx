@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/store/analysisStore';
 import { useNavigate } from 'react-router-dom';
 
-const GOOGLE_CLIENT_ID = '811252750460-8droacjqgdbhhgtj8arv0ncj46s83sa3.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = '711859873591-4k2adlaeec1qk9j5bbi9mo2m0jtl3q7a.apps.googleusercontent.com';
 
 declare global {
   interface Window {

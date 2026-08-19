@@ -63,7 +63,7 @@ A multi-party Virtual Data Room (VDR) platform for mergers & acquisitions due di
 | **Backend** | FastAPI 0.115 + Uvicorn (fully async) |
 | **Database** | Supabase PostgreSQL EU (SQLAlchemy AsyncSession + asyncpg) |
 | **File Storage** | Supabase Storage EU (with local fallback) |
-| **LLM** | Groq — Llama 3.3 70B Versatile |
+| **LLM** | Groq — OpenAI GPT-OSS 120B (or customizable) |
 | **Embeddings** | sentence-transformers (all-MiniLM-L6-v2), 384-dim, local |
 | **Vector DB** | Pinecone serverless EU (local in-memory fallback) |
 | **OCR** | PyMuPDF + Tesseract (digital + scanned PDFs, images) |
@@ -218,7 +218,7 @@ A multi-party Virtual Data Room (VDR) platform for mergers & acquisitions due di
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | PostgreSQL connection (async: `postgresql+asyncpg://...`) |
 | `JWT_SECRET` | Yes | Secret key for JWT tokens |
-| `GROQ_API_KEY` | Yes | Groq API key for Llama 3.3 70B |
+| `GROQ_API_KEY` | Yes | Groq API key for LLM inference |
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_SERVICE_KEY` | Yes | Supabase service role key |
 | `BREVO_API_KEY` | Yes | Brevo API key for transactional emails |
