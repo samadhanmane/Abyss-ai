@@ -1,26 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
     <script>
       (function () {
         try {
           var saved = localStorage.getItem('aidd_theme');
+          var theme = saved === 'light' ? 'light' : 'dark';
           var meta = document.querySelector('meta[name="color-scheme"]');
-          if (saved === 'light' || saved === 'dark') {
-            if (meta) meta.content = saved;
-            document.documentElement.setAttribute('data-theme', saved);
-            document.documentElement.style.colorScheme = saved;
-          } else {
-            var resolved = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-            if (meta) meta.content = 'light dark';
-            document.documentElement.setAttribute('data-theme', resolved);
-            document.documentElement.style.colorScheme = resolved;
-          }
+          if (meta) meta.content = theme;
+          document.documentElement.setAttribute('data-theme', theme);
+          document.documentElement.style.colorScheme = theme;
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'dark');
+          document.documentElement.style.colorScheme = 'dark';
         }
       })();
     </script>

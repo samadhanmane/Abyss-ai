@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --ocean-black:    #000000;
   --ocean-deep:     #051520;
   --ocean-mid:      #0A2535;

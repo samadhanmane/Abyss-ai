@@ -3,11 +3,7 @@ import { useEffect, useState } from 'react';
 export type Theme = 'dark' | 'light';
 
 const STORAGE_KEY = 'aidd_theme';
-
-function getSystemTheme(): Theme {
-  if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-}
+const DEFAULT_THEME: Theme = 'dark';
 
 export function getStoredTheme(): Theme | null {
   try {
@@ -21,7 +17,7 @@ export function getStoredTheme(): Theme | null {
 export function getResolvedTheme(): Theme {
   const attr = document.documentElement.getAttribute('data-theme');
   if (attr === 'light' || attr === 'dark') return attr;
-  return getStoredTheme() ?? getSystemTheme();
+  return getStoredTheme() === 'light' ? 'light' : DEFAULT_THEME;
 }
 
 export function applyTheme(target: Theme, persist = true, animate = false): void {
@@ -32,21 +28,14 @@ export function applyTheme(target: Theme, persist = true, animate = false): void
   root.style.colorScheme = target;
 
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+  if (meta) meta.content = target;
+
   if (persist) {
-    const system = getSystemTheme();
     try {
-      if (target === system) {
-        localStorage.removeItem(STORAGE_KEY);
-        if (meta) meta.content = 'light dark';
-      } else {
-        localStorage.setItem(STORAGE_KEY, target);
-        if (meta) meta.content = target;
-      }
+      localStorage.setItem(STORAGE_KEY, target);
     } catch {
-      if (meta) meta.content = target;
+      // Ignore storage quota/privacy-mode errors
     }
-  } else if (meta) {
-    meta.content = getStoredTheme() ?? 'light dark';
   }
 
   if (animate) {
@@ -55,24 +44,16 @@ export function applyTheme(target: Theme, persist = true, animate = false): void
 }
 
 export function initThemeSync(): () => void {
-  const syncFromSystem = () => {
-    if (!getStoredTheme()) applyTheme(getSystemTheme(), false, false);
-  };
+  applyTheme(getStoredTheme() === 'light' ? 'light' : DEFAULT_THEME, false, false);
 
   const syncFromStorage = (e: StorageEvent) => {
     if (e.key === STORAGE_KEY) {
-      applyTheme(getStoredTheme() ?? getSystemTheme(), false, false);
+      applyTheme(getStoredTheme() === 'light' ? 'light' : DEFAULT_THEME, false, false);
     }
   };
 
-  const mq = window.matchMedia?.('(prefers-color-scheme: light)');
-  mq?.addEventListener?.('change', syncFromSystem);
   window.addEventListener('storage', syncFromStorage);
-
-  return () => {
-    mq?.removeEventListener?.('change', syncFromSystem);
-    window.removeEventListener('storage', syncFromStorage);
-  };
+  return () => window.removeEventListener('storage', syncFromStorage);
 }
 
 export function useTheme(): Theme {
