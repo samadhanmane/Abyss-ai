@@ -76,7 +76,9 @@ export default function InlineGraph({ graphType, graphData }: Props) {
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: 'rgba(2,11,16,0.9)',
+            backgroundColor: 'rgba(6,18,26,0.92)',
+            titleColor: '#CAF0F8',
+            bodyColor: '#90E0EF',
             borderColor: 'rgba(0,180,216,0.25)',
             borderWidth: 1,
             titleFont: { family: 'DM Sans', size: 11 },

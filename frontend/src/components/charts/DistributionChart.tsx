@@ -20,9 +20,9 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
     <div
       className="rounded-[10px] px-3 py-2 text-xs"
       style={{
-        background: 'rgba(2,11,16,0.92)',
+        background: 'var(--panel-elevated)',
         backdropFilter: 'blur(8px)',
-        border: '1px solid rgba(0,180,216,0.20)',
+        border: '1px solid var(--glass-border)',
         color: 'var(--text-bright)',
         fontFamily: 'DM Sans',
         fontSize: 11,

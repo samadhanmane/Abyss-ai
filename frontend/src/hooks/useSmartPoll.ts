@@ -51,7 +51,13 @@ export function useSmartPoll(
       timeoutRef.current = null;
     }
     if (enabled) schedule();
-  }, [resetTrigger, enabled]);
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+    };
+  }, [resetTrigger, enabled, initialInterval, schedule]);
 
   // Cleanup
   useEffect(() => {

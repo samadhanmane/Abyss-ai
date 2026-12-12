@@ -5,6 +5,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/store/analysisStore";
+import { initThemeSync } from "@/lib/theme";
 import SplashScreen from "@/components/SplashScreen";
 import OceanBackground from "@/components/ocean/OceanBackground";
 import ProjectLayout from "@/components/layout/ProjectLayout";
@@ -51,10 +52,9 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
   const userLoaded = useAuthStore((s) => s.userLoaded);
-  if (!isAuthenticated) return <Navigate to="/signin" />;
-  // Wait for user data to load before checking verification
-  if (!userLoaded) return null;
-  if (user?.is_verified === false) return <Navigate to="/verify-pending" />;
+  if (!isAuthenticated) return <Navigate to="/signin" replace />;
+  if (!userLoaded) return <PageLoading text="" />;
+  if (user?.is_verified === false) return <Navigate to="/verify-pending" replace />;
   return <>{children}</>;
 }
 
@@ -62,11 +62,22 @@ function RequireAuthAndPerspective({ children }: { children: React.ReactNode }) 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
   const userLoaded = useAuthStore((s) => s.userLoaded);
-  if (!isAuthenticated) return <Navigate to="/signin" />;
-  // Wait for user data to load before checking perspective
-  if (!userLoaded) return null;
-  if (user?.is_verified === false) return <Navigate to="/verify-pending" />;
-  if (!user?.perspective) return <Navigate to="/role" />;
+  if (!isAuthenticated) return <Navigate to="/signin" replace />;
+  if (!userLoaded) return <PageLoading text="" />;
+  if (user?.is_verified === false) return <Navigate to="/verify-pending" replace />;
+  if (!user?.perspective) return <Navigate to="/role" replace />;
+  return <>{children}</>;
+}
+
+function RequireUnverifiedAuth({ children }: { children: React.ReactNode }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const user = useAuthStore((s) => s.user);
+  const userLoaded = useAuthStore((s) => s.userLoaded);
+  if (!isAuthenticated) return <Navigate to="/signin" replace />;
+  if (!userLoaded) return <PageLoading text="" />;
+  if (user?.is_verified !== false) {
+    return <Navigate to={user?.perspective ? "/projects" : "/role"} replace />;
+  }
   return <>{children}</>;
 }
 
@@ -75,7 +86,7 @@ function WithProjectLayout({ children }: { children: React.ReactNode }) {
 }
 
 function AppInner() {
-  const { loadUser } = useAuthStore();
+  const loadUser = useAuthStore((s) => s.loadUser);
   // Skip splash on repeat visits within this browser session
   const [showSplash, setShowSplash] = useState(() => !sessionStorage.getItem('aidd_splash_done'));
   const handleSplashDone = useCallback(() => {
@@ -85,10 +96,8 @@ function AppInner() {
 
   useEffect(() => {
     loadUser();
-    const saved = localStorage.getItem('aidd_theme') || 'dark';
-    document.documentElement.setAttribute('data-theme', saved);
-    document.documentElement.style.colorScheme = saved;
-  }, []);
+    return initThemeSync();
+  }, [loadUser]);
 
   return (
     <>
@@ -101,7 +110,7 @@ function AppInner() {
           <Route path="/signin" element={<SignInPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
-          <Route path="/verify-pending" element={<VerifyPendingPage />} />
+          <Route path="/verify-pending" element={<RequireUnverifiedAuth><VerifyPendingPage /></RequireUnverifiedAuth>} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 
@@ -129,6 +138,7 @@ function AppInner() {
           <Route path="*" element={<NotFound />} />
         </Routes>
         </Suspense>
+        <CookieConsent />
       </BrowserRouter>
     </>
   );
@@ -140,7 +150,6 @@ const App = () => (
       <Toaster />
       <Sonner />
       <AppInner />
-      <CookieConsent />
     </TooltipProvider>
   </QueryClientProvider>
 );

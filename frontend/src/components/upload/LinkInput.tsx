@@ -18,11 +18,15 @@ export default function LinkInput() {
       return;
     }
 
-    // Basic URL validation
+    // Validate HTTP/HTTPS URL
     try {
-      new URL(url);
+      const parsed = new URL(url.trim());
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        setError('URL must start with http:// or https://');
+        return;
+      }
     } catch {
-      setError('Enter a valid URL');
+      setError('Enter a valid URL (e.g. https://example.com/report.pdf)');
       return;
     }
 
@@ -56,10 +60,11 @@ export default function LinkInput() {
           onChange={(e) => { setUrl(e.target.value); setError(''); }}
           onKeyDown={(e) => e.key === 'Enter' && handleAttach()}
           placeholder="Paste a document URL or web link..."
+          aria-label="Document URL"
           className="flex-1 bg-transparent outline-none"
           style={{
             fontFamily: 'DM Sans',
-            fontWeight: 300,
+            fontWeight: 400,
             fontSize: 13,
             color: 'var(--text-bright)',
           }}
@@ -84,7 +89,7 @@ export default function LinkInput() {
         </button>
       </div>
       {error && (
-        <p className="text-[11px] mt-2 ml-5" style={{ color: '#ff6b6b' }}>{error}</p>
+        <p role="alert" className="text-[11px] mt-2 ml-5" style={{ color: 'var(--status-error)' }}>{error}</p>
       )}
       {success && (
         <p className="text-[11px] mt-2 ml-5" style={{ color: 'var(--glow)' }}>{success}</p>

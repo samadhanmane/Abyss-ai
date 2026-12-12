@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import AbyssLogo from '@/components/ui/AbyssLogo';
+import { useTheme } from '@/lib/theme';
 
 interface Props {
   onComplete: () => void;
@@ -7,7 +8,7 @@ interface Props {
 
 export default function SplashScreen({ onComplete }: Props) {
   const [phase, setPhase] = useState<'enter' | 'hold' | 'exit' | 'fadeout'>('enter');
-  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  const isLight = useTheme() === 'light';
 
   useEffect(() => {
     const t1 = setTimeout(() => setPhase('hold'), 700);

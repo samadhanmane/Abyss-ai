@@ -132,15 +132,18 @@ class QueryCreate(BaseModel):
 
 @app.post("/api/auth/register")
 async def register(req: RegisterReq, db: AsyncSession = Depends(get_db)):
-    existing = await db.execute(select(User).where(User.email == req.email))
+    normalized_email = req.email.strip().lower()
+    if len(req.password) < 8:
+        raise HTTPException(400, "Password must be at least 8 characters")
+    existing = await db.execute(select(User).where(func.lower(User.email) == normalized_email))
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Email already registered")
 
     verification_token = str(uuid.uuid4())
     user = User(
-        email=req.email,
+        email=normalized_email,
         hashed_password=hash_pw(req.password),
-        full_name=req.full_name,
+        full_name=req.full_name.strip() or normalized_email.split("@")[0],
         role=req.role,
         is_verified=False,
         verification_token=verification_token,
@@ -177,7 +180,8 @@ async def verify_email(token: str, db: AsyncSession = Depends(get_db)):
 @app.post("/api/auth/resend-verification")
 async def resend_verification(email: str = Body(..., embed=True), db: AsyncSession = Depends(get_db)):
     """Resend verification email."""
-    result = await db.execute(select(User).where(User.email == email))
+    normalized_email = email.strip().lower()
+    result = await db.execute(select(User).where(func.lower(User.email) == normalized_email))
     user = result.scalar_one_or_none()
     if not user:
         return {"sent": True}  # Don't reveal if email exists
@@ -198,7 +202,8 @@ class ForgotPasswordReq(BaseModel):
 @app.post("/api/auth/forgot-password")
 async def forgot_password(req: ForgotPasswordReq, db: AsyncSession = Depends(get_db)):
     """Send password reset email."""
-    result = await db.execute(select(User).where(User.email == req.email))
+    normalized_email = req.email.strip().lower()
+    result = await db.execute(select(User).where(func.lower(User.email) == normalized_email))
     user = result.scalar_one_or_none()
     # Always return success to not reveal if email exists
     if not user:
@@ -220,12 +225,18 @@ class ResetPasswordReq(BaseModel):
 @app.post("/api/auth/reset-password")
 async def reset_password(req: ResetPasswordReq, db: AsyncSession = Depends(get_db)):
     """Reset password using token from email."""
+    if len(req.new_password) < 8:
+        raise HTTPException(400, "Password must be at least 8 characters")
     result = await db.execute(select(User).where(User.reset_token == req.token))
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(400, "Invalid or expired reset link")
-    if user.reset_token_expires and user.reset_token_expires < datetime.now(timezone.utc):
-        raise HTTPException(400, "Reset link has expired. Please request a new one.")
+    if user.reset_token_expires:
+        expires = user.reset_token_expires
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        if expires < datetime.now(timezone.utc):
+            raise HTTPException(400, "Reset link has expired. Please request a new one.")
 
     user.hashed_password = hash_pw(req.new_password)
     user.reset_token = None
@@ -235,7 +246,8 @@ async def reset_password(req: ResetPasswordReq, db: AsyncSession = Depends(get_d
 
 @app.post("/api/auth/login")
 async def login(req: LoginReq, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == req.email))
+    normalized_email = req.email.strip().lower()
+    result = await db.execute(select(User).where(func.lower(User.email) == normalized_email))
     user = result.scalar_one_or_none()
     if not user or not verify_pw(req.password, user.hashed_password):
         raise HTTPException(401, "Invalid credentials")
@@ -269,13 +281,14 @@ async def google_auth(req: GoogleAuthReq, db: AsyncSession = Depends(get_db)):
         logger.error(f"Google token verification failed: {e}")
         raise HTTPException(401, f"Invalid Google token: {str(e)}")
 
-    email = idinfo.get("email")
-    name = idinfo.get("name", email.split("@")[0])
-    if not email:
+    raw_email = idinfo.get("email")
+    if not raw_email:
         raise HTTPException(400, "Google account has no email")
+    email = raw_email.strip().lower()
+    name = idinfo.get("name", email.split("@")[0])
 
     # Find or create user
-    result = await db.execute(select(User).where(User.email == email))
+    result = await db.execute(select(User).where(func.lower(User.email) == email))
     user = result.scalar_one_or_none()
 
     if not user:
@@ -482,12 +495,26 @@ async def delete_project(
             pass
         await db.delete(d)
 
-    # 5. Delete audit logs
+    # 5. Delete DD tests, routines, requests, folders
+    for model_cls in (DDTestResult, TestRoutine, RequestItem, Folder):
+        rows = (await db.execute(select(model_cls).where(model_cls.project_id == project_id))).scalars().all()
+        for row in rows:
+            await db.delete(row)
+
+    # 6. Delete financial entries & datasets, planning sessions, saved audits, invites, members
+    for model_cls in (FinancialEntry, FinancialDataset, PlanningSession, AuditResultModel, ProjectInvite, ProjectMember):
+        rows = (await db.execute(select(model_cls).where(model_cls.project_id == project_id))).scalars().all()
+        for row in rows:
+            await db.delete(row)
+
+    # 7. Delete audit logs
     audit_logs = (await db.execute(select(AuditLog).where(AuditLog.project_id == project_id))).scalars().all()
     for a in audit_logs:
         await db.delete(a)
 
-    # 6. Delete the project itself
+    await db.flush()
+
+    # 8. Delete the project itself
     await db.delete(p)
     await db.flush()
 
@@ -727,11 +754,12 @@ async def send_invite(req: SendInviteReq, user: User = Depends(get_current_user)
     except ValueError:
         raise HTTPException(400, f"Invalid role: {req.role}")
 
+    target_email = req.email.strip().lower()
     # Check if already invited (pending)
     existing = (await db.execute(
         select(ProjectInvite).where(
             ProjectInvite.project_id == req.project_id,
-            ProjectInvite.email == req.email.lower(),
+            func.lower(ProjectInvite.email) == target_email,
             ProjectInvite.status == InviteStatus.PENDING,
         )
     )).scalar_one_or_none()
@@ -739,7 +767,7 @@ async def send_invite(req: SendInviteReq, user: User = Depends(get_current_user)
         raise HTTPException(400, "This email already has a pending invite for this project")
 
     # Check if already a member
-    target_user = (await db.execute(select(User).where(User.email == req.email.lower()))).scalar_one_or_none()
+    target_user = (await db.execute(select(User).where(func.lower(User.email) == target_email))).scalar_one_or_none()
     if target_user:
         existing_member = (await db.execute(
             select(ProjectMember).where(ProjectMember.project_id == req.project_id, ProjectMember.user_id == target_user.id)
@@ -749,7 +777,7 @@ async def send_invite(req: SendInviteReq, user: User = Depends(get_current_user)
 
     invite = ProjectInvite(
         project_id=req.project_id,
-        email=req.email.lower(),
+        email=target_email,
         role=invite_role,
         invited_by=user.id,
         message=req.message,
@@ -762,7 +790,7 @@ async def send_invite(req: SendInviteReq, user: User = Depends(get_current_user)
     role_label = req.role.replace('_', ' ').title()
     await asyncio.to_thread(
         send_invite_email,
-        req.email, user.full_name, project.name, role_label, req.message
+        target_email, user.full_name, project.name, role_label, req.message
     )
 
     return {"sent": True, "invite_id": str(invite.id)}
@@ -774,7 +802,7 @@ async def get_my_invites(user: User = Depends(get_current_user), db: AsyncSessio
         select(ProjectInvite, Project, User)
         .join(Project, ProjectInvite.project_id == Project.id)
         .join(User, ProjectInvite.invited_by == User.id)
-        .where(ProjectInvite.email == user.email, ProjectInvite.status == InviteStatus.PENDING)
+        .where(func.lower(ProjectInvite.email) == user.email.strip().lower(), ProjectInvite.status == InviteStatus.PENDING)
         .order_by(ProjectInvite.created_at.desc())
     )
     invites = result.all()
@@ -818,7 +846,7 @@ async def accept_invite(invite_id: str, user: User = Depends(get_current_user), 
     invite = (await db.execute(select(ProjectInvite).where(ProjectInvite.id == invite_id))).scalar_one_or_none()
     if not invite:
         raise HTTPException(404, "Invite not found")
-    if invite.email != user.email:
+    if (invite.email or "").strip().lower() != user.email.strip().lower():
         raise HTTPException(403, "This invite is not for you")
     if invite.status != InviteStatus.PENDING:
         raise HTTPException(400, f"Invite already {invite.status.value}")
@@ -853,7 +881,7 @@ async def decline_invite(invite_id: str, user: User = Depends(get_current_user),
     invite = (await db.execute(select(ProjectInvite).where(ProjectInvite.id == invite_id))).scalar_one_or_none()
     if not invite:
         raise HTTPException(404, "Invite not found")
-    if invite.email != user.email:
+    if (invite.email or "").strip().lower() != user.email.strip().lower():
         raise HTTPException(403, "This invite is not for you")
     if invite.status != InviteStatus.PENDING:
         raise HTTPException(400, f"Invite already {invite.status.value}")
@@ -890,15 +918,19 @@ async def remove_team_member(
     project_id: str, member_id: str,
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
 ):
-    """Remove a team member (admin only)."""
-    # Verify requester is admin
+    """Remove a team member (project owner or admin only)."""
+    proj = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
     requester_mem = (await db.execute(
         select(ProjectMember).where(ProjectMember.project_id == project_id, ProjectMember.user_id == user.id)
     )).scalar_one_or_none()
-    if not requester_mem or requester_mem.role != UserRole.ADMIN:
+    is_owner = proj is not None and proj.owner_id == user.id
+    is_admin = requester_mem is not None and requester_mem.role == UserRole.ADMIN
+    if not is_owner and not is_admin:
         raise HTTPException(403, "Only admin can remove members")
 
-    result = await db.execute(select(ProjectMember).where(ProjectMember.id == member_id))
+    result = await db.execute(
+        select(ProjectMember).where(ProjectMember.id == member_id, ProjectMember.project_id == project_id)
+    )
     member = result.scalar_one_or_none()
     if not member:
         raise HTTPException(404, "Member not found")
@@ -2304,6 +2336,7 @@ async def list_queries(project_id: str, user: User = Depends(get_current_user), 
             "structured_answer": q.structured_answer,
             "sources_count": len(q.sources_used or []),
             "audit_passed": q.audit_passed,
+            "review_status": q.review_status or "pending_review",
             "processing_time_ms": q.processing_time_ms,
             "created_at": q.created_at.isoformat(),
         }
@@ -2846,21 +2879,25 @@ async def get_usage_analytics(user: User = Depends(get_current_user), db: AsyncS
     )).all()
     roles_used = {str(r[0].value): r[1] for r in member_roles}
 
-    # Activity by day (last 30 days)
-    from sqlalchemy import text as sql_text
-    activity_result = await db.execute(sql_text(
-        "SELECT DATE(created_at) as day, COUNT(*) as cnt "
-        "FROM audit_logs WHERE user_id = :uid AND created_at > NOW() - INTERVAL '30 days' "
-        "GROUP BY DATE(created_at) ORDER BY day"
-    ), {"uid": str(uid)})
-    daily_activity = [{"date": str(r[0]), "count": r[1]} for r in activity_result.all()]
-
-    # Most used actions
-    action_result = await db.execute(sql_text(
-        "SELECT action, COUNT(*) as cnt FROM audit_logs "
-        "WHERE user_id = :uid GROUP BY action ORDER BY cnt DESC LIMIT 10"
-    ), {"uid": str(uid)})
-    top_actions = [{"action": r[0], "count": r[1]} for r in action_result.all()]
+    # Activity by day (last 30 days) & top actions (dialect-portable ORM query)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    logs = (await db.execute(
+        select(AuditLog.action, AuditLog.created_at).where(AuditLog.user_id == uid)
+    )).all()
+    day_counts: dict[str, int] = {}
+    action_counts: dict[str, int] = {}
+    for action_name, created_at in logs:
+        action_counts[action_name] = action_counts.get(action_name, 0) + 1
+        if created_at:
+            ts = created_at.replace(tzinfo=timezone.utc) if created_at.tzinfo is None else created_at
+            if ts >= cutoff:
+                day_key = ts.date().isoformat()
+                day_counts[day_key] = day_counts.get(day_key, 0) + 1
+    daily_activity = [{"date": d, "count": day_counts[d]} for d in sorted(day_counts)]
+    top_actions = [
+        {"action": a, "count": c}
+        for a, c in sorted(action_counts.items(), key=lambda x: x[1], reverse=True)[:10]
+    ]
 
     return {
         "projects_owned": owned,
@@ -3410,25 +3447,28 @@ async def upload_financial_data(
             for pc in period_cols:
                 try:
                     val = row[pc]
-                    if pd.isna(val): continue
+                    if pd.isna(val):
+                        continue
                     amount = float(val)
-                    if amount == 0: continue
+                    if amount == 0:
+                        continue
                 except (ValueError, TypeError):
                     continue
-                periods_seen.add(str(pc).strip())
+                period_label = str(pc).strip()
+                periods_seen.add(period_label)
 
-            entry = FinancialEntry(
-                dataset_id=dataset.id,
-                project_id=project_id,
-                account_number=acct_num if acct_num != "nan" else None,
-                account_name=acct_name,
-                category=category,
-                period=period_label,
-                amount=amount,
-                currency=currency,
-            )
-            db.add(entry)
-            entries_created += 1
+                entry = FinancialEntry(
+                    dataset_id=dataset.id,
+                    project_id=project_id,
+                    account_number=acct_num if acct_num != "nan" else None,
+                    account_name=acct_name,
+                    category=category,
+                    period=period_label,
+                    amount=amount,
+                    currency=currency,
+                )
+                db.add(entry)
+                entries_created += 1
 
     if periods_seen:
         sorted_p = sorted(periods_seen)
@@ -3980,8 +4020,10 @@ Return ONLY valid JSON:
     )
     db.add(tr)
     await db.flush()
+    await db.refresh(tr)
 
     return {
+        "id": str(tr.id),
         "test_name": routine.name, "workstream": routine.workstream.value,
         "status": data.get("status"), "score": data.get("score"),
         "summary": data.get("summary"), "findings": data.get("findings", []),
@@ -4430,7 +4472,6 @@ async def audit_trail_middleware(request: Request, call_next):
         return response
 
     try:
-        from sqlalchemy import text as sql_text
         token = request.headers.get("authorization", "").replace("Bearer ", "")
         user_id = None
         if token:
@@ -4524,16 +4565,14 @@ async def audit_trail_middleware(request: Request, call_next):
 
         if user_id:
             async with SessionLocal() as db:
-                await db.execute(sql_text(
-                    "INSERT INTO audit_logs (id, user_id, project_id, action, resource_type, resource_id, ip_address, created_at) "
-                    "VALUES (gen_random_uuid(), :uid, :pid, :action, :rtype, :rid, :ip, NOW())"
-                ), {
-                    "uid": user_id, "pid": project_id,
-                    "action": action,
-                    "rtype": resource_type,
-                    "rid": parts[-1] if len(parts) > 3 else None,
-                    "ip": request.client.host if request.client else None,
-                })
+                db.add(AuditLog(
+                    user_id=uuid.UUID(user_id) if isinstance(user_id, str) else user_id,
+                    project_id=uuid.UUID(project_id) if project_id and isinstance(project_id, str) else project_id,
+                    action=action,
+                    resource_type=resource_type,
+                    resource_id=parts[-1] if len(parts) > 3 else None,
+                    ip_address=request.client.host if request.client else None,
+                ))
                 await db.commit()
     except Exception as e:
         logger.warning(f"Audit trail log failed: {e}")

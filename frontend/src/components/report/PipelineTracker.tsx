@@ -60,8 +60,8 @@ const STATUS_COLORS: Record<string, { bg: string; border: string; text: string }
   completed: { bg: 'rgba(0,180,216,0.10)', border: 'rgba(0,180,216,0.18)', text: 'var(--glow)' },
   failed: { bg: 'rgba(0,78,106,0.20)', border: 'rgba(0,180,216,0.15)', text: 'var(--particle)' },
   running: { bg: 'rgba(0,212,255,0.10)', border: 'rgba(0,212,255,0.22)', text: 'var(--ray)' },
-  pending: { bg: 'rgba(0,78,106,0.16)', border: 'rgba(0,180,216,0.12)', text: 'var(--text-abyss)' },
-  skipped: { bg: 'rgba(0,0,0,0.18)', border: 'rgba(0,180,216,0.10)', text: 'var(--text-abyss)' },
+  pending: { bg: 'var(--o-08)', border: 'var(--glass-border)', text: 'var(--text-abyss)' },
+  skipped: { bg: 'var(--o-04)', border: 'var(--glass-border-soft)', text: 'var(--text-abyss)' },
 };
 
 interface Props {

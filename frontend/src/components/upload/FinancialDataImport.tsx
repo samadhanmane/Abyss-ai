@@ -103,7 +103,12 @@ export default function FinancialDataImport() {
                 <p className="text-[12px] truncate" style={{ color: 'var(--text-mid)' }}>{c.name}</p>
               </div>
               <button
+                type="button"
                 disabled={importing === c.symbol}
+                onClick={e => {
+                  e.stopPropagation();
+                  if (!importing) handleImport(c);
+                }}
                 className="pressable text-[11px] font-medium rounded-full px-3 py-1 flex-shrink-0"
                 style={{
                   background: importing === c.symbol ? 'rgba(0,180,216,0.05)' : 'rgba(0,180,216,0.10)',
@@ -118,7 +123,7 @@ export default function FinancialDataImport() {
         </div>
       )}
 
-      {error && <p className="text-[11px] mt-2 ml-5" style={{ color: '#ff6b6b' }}>{error}</p>}
+      {error && <p role="alert" className="text-[11px] mt-2 ml-5" style={{ color: 'var(--status-error)' }}>{error}</p>}
       {success && <p className="text-[11px] mt-2 ml-5" style={{ color: 'var(--glow)' }}>{success}</p>}
     </div>
   );

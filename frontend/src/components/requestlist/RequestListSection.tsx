@@ -1,5 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
-import { apiListRequests, apiCreateRequest, apiUpdateRequest, apiDeleteRequest, apiImportRequestList, apiUploadDocument, apiGetMyRole, type RequestItem } from '@/api/client';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  apiListRequests,
+  apiCreateRequest,
+  apiUpdateRequest,
+  apiDeleteRequest,
+  apiImportRequestList,
+  apiUploadDocumentWithMeta,
+  apiGetMyRole,
+  type RequestItem,
+} from '@/api/client';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { ContentSkeleton } from '@/components/ui/PageLoader';
 
@@ -11,14 +20,18 @@ const WS_TABS = [
 ];
 
 const STATUS_COLORS: Record<string, { bg: string; border: string; text: string }> = {
-  requested: { bg: 'rgba(230,184,0,0.08)', border: 'rgba(230,184,0,0.20)', text: '#e6b800' },
+  requested: { bg: 'rgba(230,184,0,0.08)', border: 'rgba(230,184,0,0.20)', text: 'var(--status-warning)' },
   uploaded: { bg: 'rgba(0,180,216,0.08)', border: 'rgba(0,180,216,0.20)', text: 'var(--glow)' },
   under_review: { bg: 'rgba(0,180,216,0.12)', border: 'rgba(0,180,216,0.25)', text: 'var(--ray)' },
-  reviewed: { bg: 'rgba(74,222,128,0.08)', border: 'rgba(74,222,128,0.20)', text: '#4ade80' },
-  approved: { bg: 'rgba(74,222,128,0.12)', border: 'rgba(74,222,128,0.25)', text: '#22c55e' },
+  reviewed: { bg: 'rgba(74,222,128,0.08)', border: 'rgba(74,222,128,0.20)', text: 'var(--status-success)' },
+  approved: { bg: 'rgba(74,222,128,0.12)', border: 'rgba(74,222,128,0.25)', text: 'var(--status-success)' },
 };
 
-const PRIORITY_COLORS: Record<string, string> = { high: '#ff6b6b', medium: '#e6b800', low: 'var(--glow)' };
+const PRIORITY_COLORS: Record<string, string> = {
+  high: 'var(--status-error)',
+  medium: 'var(--status-warning)',
+  low: 'var(--glow)',
+};
 
 export default function RequestListSection() {
   const project = useAnalysisStore(s => s.currentProject);
@@ -31,8 +44,9 @@ export default function RequestListSection() {
   const [importText, setImportText] = useState('');
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState('');
+  const [importError, setImportError] = useState(false);
+  const [actionError, setActionError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const uploadInputRef = useRef<HTMLInputElement>(null);
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
   const [myRole, setMyRole] = useState<string | null>(null);
   const [pageLoading, setPageLoading] = useState(true);
@@ -40,42 +54,37 @@ export default function RequestListSection() {
   const isBuySide = myRole?.startsWith('buy_side');
   const isAdmin = myRole === 'admin';
 
-  const load = async () => {
+  const load = useCallback(async () => {
     if (!project) return;
-    const data = await apiListRequests(project.id, wsFilter || undefined);
+    const data = await apiListRequests(project.id);
     setItems(data);
-  };
+  }, [project]);
 
   useEffect(() => {
+    if (!project) { setPageLoading(false); return; }
     setPageLoading(true);
-    load().finally(() => setPageLoading(false));
-  }, [project?.id, wsFilter]);
+    setActionError('');
+    load()
+      .catch(err => setActionError(err instanceof Error ? err.message : 'Failed to load requests'))
+      .finally(() => setPageLoading(false));
+  }, [project?.id, load]);
 
   // Load role
   useEffect(() => {
     if (project) apiGetMyRole(project.id).then(r => setMyRole(r.role)).catch(() => {});
   }, [project?.id]);
 
-  // Handle sell-side upload against a request item
+  // Handle upload against a request item
   const handleUploadForRequest = async (e: React.ChangeEvent<HTMLInputElement>, requestItemId: string, ws: string) => {
     const file = e.target.files?.[0];
     if (!file || !project) return;
+    setActionError('');
     setUploadingFor(requestItemId);
     try {
-      const fd = new FormData();
-      fd.append('project_id', project.id);
-      fd.append('file', file);
-      fd.append('workstream', ws);
-      fd.append('request_item_id', requestItemId);
-      // Use raw fetch since we need FormData with extra fields
-      const token = localStorage.getItem('aidd_token');
-      const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
-      await fetch(`${base}/documents/upload`, {
-        method: 'POST',
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
-        body: fd,
-      });
+      await apiUploadDocumentWithMeta(project.id, file, { workstream: ws, requestItemId });
       await load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setUploadingFor(null);
       e.target.value = '';
@@ -83,30 +92,50 @@ export default function RequestListSection() {
   };
 
   const handleCreate = async () => {
-    if (!project || !newItem.audit_field.trim() || !newItem.question.trim()) return;
+    if (!project) return;
+    if (!newItem.audit_field.trim() || !newItem.question.trim()) {
+      setActionError('Audit field and question are required.');
+      return;
+    }
+    setActionError('');
     setLoading(true);
     try {
       await apiCreateRequest({ project_id: project.id, ...newItem });
       setNewItem({ workstream: 'legal', audit_field: '', question: '', priority: 'medium' });
       setShowAdd(false);
       await load();
-    } finally { setLoading(false); }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to create request');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleStatusChange = async (id: string, status: string) => {
-    await apiUpdateRequest(id, { status });
-    await load();
+    setActionError('');
+    try {
+      await apiUpdateRequest(id, { status });
+      await load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to update status');
+    }
   };
 
   const handleDelete = async (id: string) => {
-    await apiDeleteRequest(id);
-    await load();
+    setActionError('');
+    try {
+      await apiDeleteRequest(id);
+      await load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to delete request');
+    }
   };
 
   const handleImport = async () => {
     if (!project || !importText.trim()) return;
     setImporting(true);
     setImportResult('');
+    setImportError(false);
     try {
       const r = await apiImportRequestList(project.id, importText.trim());
       setImportResult(`Imported ${r.imported} items`);
@@ -115,6 +144,7 @@ export default function RequestListSection() {
       await load();
       setTimeout(() => setImportResult(''), 3000);
     } catch (e) {
+      setImportError(true);
       setImportResult(e instanceof Error ? e.message : 'Import failed');
     } finally {
       setImporting(false);
@@ -126,7 +156,7 @@ export default function RequestListSection() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
-      setImportText(ev.target?.result as string || '');
+      setImportText((ev.target?.result as string) || '');
       setShowImport(true);
     };
     reader.readAsText(file);
@@ -138,6 +168,7 @@ export default function RequestListSection() {
     return acc;
   }, {} as Record<string, RequestItem[]>);
 
+  const visibleItems = wsFilter ? (grouped[wsFilter] ?? []) : items;
   const total = items.length;
   const completed = items.filter(i => i.status === 'approved' || i.status === 'reviewed').length;
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -163,67 +194,107 @@ export default function RequestListSection() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 max-w-[800px] mx-auto">
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {WS_TABS.map(t => (
-            <button key={t.value} onClick={() => setWsFilter(t.value)}
+            <button
+              type="button"
+              key={t.value}
+              onClick={() => setWsFilter(t.value)}
               className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium shrink-0 active:scale-95"
               style={{
                 background: wsFilter === t.value ? 'rgba(0,180,216,0.12)' : 'transparent',
                 border: wsFilter === t.value ? '1px solid rgba(0,180,216,0.25)' : '1px solid transparent',
                 color: wsFilter === t.value ? 'var(--glow)' : 'var(--text-abyss)',
-              }}>
-              {t.label} {t.value && grouped[t.value] ? `(${grouped[t.value].length})` : ''}
+              }}
+            >
+              {t.label} {t.value && grouped[t.value] ? `(${grouped[t.value].length})` : t.value === '' ? `(${items.length})` : ''}
             </button>
           ))}
         </div>
         {!isSellSide && (
-        <div className="flex gap-2">
-          <input type="file" ref={fileInputRef} className="hidden" accept=".txt,.csv,.md,.doc,.docx" onChange={handleFileUpload} />
-          <button onClick={() => showImport ? setShowImport(false) : fileInputRef.current?.click()}
-            className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium flex items-center gap-1"
-            style={{ background: 'rgba(0,180,216,0.06)', border: '1px solid rgba(0,180,216,0.14)', color: 'var(--text-abyss)' }}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            Import List
-          </button>
-          <button onClick={() => setShowAdd(!showAdd)}
-            className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium flex items-center gap-1"
-            style={{ background: 'rgba(0,180,216,0.10)', border: '1px solid rgba(0,180,216,0.20)', color: 'var(--glow)' }}>
-            + Add Request
-          </button>
-        </div>
+          <div className="flex gap-2">
+            <input type="file" ref={fileInputRef} className="hidden" accept=".txt,.csv,.md" onChange={handleFileUpload} />
+            <button
+              type="button"
+              onClick={() => setShowImport(v => !v)}
+              className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium flex items-center gap-1"
+              style={{ background: 'rgba(0,180,216,0.06)', border: '1px solid rgba(0,180,216,0.14)', color: 'var(--text-abyss)' }}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Import List
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdd(v => !v)}
+              className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium flex items-center gap-1"
+              style={{ background: 'rgba(0,180,216,0.10)', border: '1px solid rgba(0,180,216,0.20)', color: 'var(--glow)' }}
+            >
+              + Add Request
+            </button>
+          </div>
         )}
       </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="max-w-[800px] mx-auto mb-3 rounded-xl px-4 py-2 text-[11px]"
+          style={{ background: 'rgba(229,57,53,0.12)', border: '1px solid rgba(229,57,53,0.28)', color: 'var(--status-error)' }}
+        >
+          {actionError}
+        </div>
+      )}
 
       {/* Add form */}
       {showAdd && (
         <div className="glass rounded-2xl p-4 mb-4 max-w-[800px] mx-auto" style={{ border: '1px solid var(--glass-border)' }}>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
-            <select value={newItem.workstream} onChange={e => setNewItem({ ...newItem, workstream: e.target.value })}
-              className="rounded-lg px-3 py-2 text-[12px] outline-none"
-              style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-3">
+            <select
+              value={newItem.workstream}
+              onChange={e => setNewItem({ ...newItem, workstream: e.target.value })}
+              aria-label="Workstream"
+              className="app-select rounded-lg px-3 py-2 text-[12px]"
+            >
               <option value="legal">Legal</option>
               <option value="tax">Tax</option>
               <option value="commercial">Commercial</option>
             </select>
-            <input value={newItem.audit_field} onChange={e => setNewItem({ ...newItem, audit_field: e.target.value })}
+            <input
+              value={newItem.audit_field}
+              onChange={e => setNewItem({ ...newItem, audit_field: e.target.value })}
               placeholder="Audit field (e.g. VAT Returns)"
-              className="rounded-lg px-3 py-2 text-[12px] outline-none"
-              style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }} />
-            <input value={newItem.question} onChange={e => setNewItem({ ...newItem, question: e.target.value })}
+              aria-label="Audit field"
+              className="app-input rounded-lg px-3 py-2 text-[12px]"
+            />
+            <input
+              value={newItem.question}
+              onChange={e => setNewItem({ ...newItem, question: e.target.value })}
               placeholder="What's needed?"
-              className="rounded-lg px-3 py-2 text-[12px] outline-none"
-              style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }} />
-            <select value={newItem.priority} onChange={e => setNewItem({ ...newItem, priority: e.target.value })}
-              className="rounded-lg px-3 py-2 text-[12px] outline-none"
-              style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}>
+              aria-label="Request question"
+              className="app-input rounded-lg px-3 py-2 text-[12px]"
+            />
+            <select
+              value={newItem.priority}
+              onChange={e => setNewItem({ ...newItem, priority: e.target.value })}
+              aria-label="Priority"
+              className="app-select rounded-lg px-3 py-2 text-[12px]"
+            >
               <option value="high">High</option>
               <option value="medium">Medium</option>
               <option value="low">Low</option>
             </select>
           </div>
-          <button onClick={handleCreate} disabled={loading}
-            className="pressable rounded-lg px-4 py-1.5 text-[12px] font-medium"
-            style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
-            {loading ? 'Adding...' : 'Add'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCreate}
+              disabled={loading}
+              className="btn-primary pressable rounded-lg px-4 py-1.5 text-[12px] font-medium"
+            >
+              {loading ? 'Adding...' : 'Add'}
+            </button>
+            <button type="button" onClick={() => setShowAdd(false)} className="text-[11px]" style={{ color: 'var(--text-abyss)' }}>
+              Cancel
+            </button>
+          </div>
         </div>
       )}
 
@@ -237,21 +308,24 @@ export default function RequestListSection() {
             value={importText}
             onChange={e => setImportText(e.target.value)}
             placeholder={"1. Share Purchase Agreement\n2. All VAT returns for last 3 years\n3. Revenue breakdown by customer\n4. Employment contracts for key personnel\n..."}
+            aria-label="Request list text"
             rows={6}
-            className="w-full rounded-lg px-3 py-2 text-[12px] outline-none resize-none mb-3"
-            style={{ background: 'rgba(0,78,106,0.20)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+            className="app-input w-full rounded-lg px-3 py-2 text-[12px] resize-none mb-3"
           />
           <div className="flex items-center gap-3">
-            <button onClick={handleImport} disabled={importing || !importText.trim()}
-              className="pressable rounded-lg px-4 py-1.5 text-[12px] font-medium"
-              style={{ background: 'var(--glow)', color: 'var(--abyss)', opacity: importing ? 0.6 : 1 }}>
+            <button
+              type="button"
+              onClick={handleImport}
+              disabled={importing || !importText.trim()}
+              className="btn-primary pressable rounded-lg px-4 py-1.5 text-[12px] font-medium disabled:opacity-50"
+            >
               {importing ? 'Parsing...' : `Import (${importText.trim().split('\n').filter(l => l.trim()).length} lines)`}
             </button>
-            <button onClick={() => fileInputRef.current?.click()}
+            <button type="button" onClick={() => fileInputRef.current?.click()}
               className="text-[11px]" style={{ color: 'var(--glow)' }}>
-              Upload .txt file
+              Upload .txt/.csv file
             </button>
-            <button onClick={() => { setShowImport(false); setImportText(''); }}
+            <button type="button" onClick={() => { setShowImport(false); setImportText(''); }}
               className="text-[11px]" style={{ color: 'var(--text-abyss)' }}>
               Cancel
             </button>
@@ -260,7 +334,7 @@ export default function RequestListSection() {
       )}
 
       {importResult && (
-        <p className="text-center text-[11px] mb-3" style={{ color: importResult.includes('fail') ? '#ff6b6b' : 'var(--glow)' }}>
+        <p className="text-center text-[11px] mb-3" style={{ color: importError ? 'var(--status-error)' : 'var(--glow)' }}>
           {importResult}
         </p>
       )}
@@ -270,12 +344,12 @@ export default function RequestListSection() {
 
       {/* Request items table */}
       <div className="max-w-[800px] mx-auto space-y-1.5">
-        {items.length === 0 && (
+        {!pageLoading && visibleItems.length === 0 && (
           <p className="text-center py-8 text-[13px]" style={{ color: 'var(--text-abyss)' }}>
-            No requests yet. Click "Add Request" to create a DD request list.
+            {items.length === 0 ? 'No requests yet. Click "Add Request" to create a DD request list.' : `No ${wsFilter} requests found.`}
           </p>
         )}
-        {items.map(item => {
+        {visibleItems.map(item => {
           const sc = STATUS_COLORS[item.status] || STATUS_COLORS.requested;
           return (
             <div key={item.id} className="glass rounded-xl px-4 py-3 flex items-center gap-3 group"
@@ -337,11 +411,17 @@ export default function RequestListSection() {
               )}
 
               {/* Delete — Buy Side + Admin only */}
-              <button onClick={() => handleDelete(item.id)}
-                className="opacity-0 group-hover:opacity-100 transition-opacity pressable p-1 rounded"
-                style={{ color: 'var(--text-abyss)' }}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-              </button>
+              {!isSellSide && (
+                <button
+                  type="button"
+                  aria-label={`Delete request ${item.audit_field}`}
+                  onClick={() => handleDelete(item.id)}
+                  className="md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity pressable p-1 rounded"
+                  style={{ color: 'var(--text-abyss)' }}
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              )}
             </div>
           );
         })}

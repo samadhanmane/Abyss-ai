@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuthStore } from '@/store/analysisStore';
 import { apiGetStandards, apiGetUserInsights, apiGenerateInsights, apiDeleteKnowledgeEntry, type KnowledgeEntryInfo } from '@/api/client';
 import AbyssLogo from '@/components/ui/AbyssLogo';
 import ThemeToggle from '@/components/ui/ThemeToggle';
@@ -13,54 +12,70 @@ const CATEGORIES = [
   { value: 'general', label: 'General' },
 ];
 
-const CAT_COLORS: Record<string, string> = {
-  legal: 'var(--glow)', tax: 'var(--ray)', commercial: '#48CAE4', general: '#e6b800',
+const CAT_STYLES: Record<string, { color: string; bg: string; border: string }> = {
+  legal:      { color: 'var(--glow)', bg: 'rgba(0,180,216,0.10)', border: 'rgba(0,180,216,0.24)' },
+  tax:        { color: 'var(--ray)', bg: 'rgba(0,212,255,0.10)', border: 'rgba(0,212,255,0.24)' },
+  commercial: { color: 'var(--teal)', bg: 'rgba(72,202,228,0.10)', border: 'rgba(72,202,228,0.24)' },
+  general:    { color: 'var(--status-warning)', bg: 'rgba(230,184,0,0.10)', border: 'rgba(230,184,0,0.24)' },
 };
 
 type Tab = 'standards' | 'insights';
 
 export default function KnowledgePage() {
-  const { user } = useAuthStore();
   const [tab, setTab] = useState<Tab>('standards');
   const [category, setCategory] = useState('');
   const [standards, setStandards] = useState<KnowledgeEntryInfo[]>([]);
   const [insights, setInsights] = useState<KnowledgeEntryInfo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [generating, setGenerating] = useState(false);
   const [genResult, setGenResult] = useState('');
+  const [genIsError, setGenIsError] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadData();
-  }, [tab, category]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       if (tab === 'standards') {
         setStandards(await apiGetStandards(category || undefined));
       } else {
         setInsights(await apiGetUserInsights());
       }
-    } finally { setLoading(false); }
-  };
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Failed to load knowledge entries');
+    } finally {
+      setLoading(false);
+    }
+  }, [tab, category]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleGenerate = async () => {
     setGenerating(true);
     setGenResult('');
+    setGenIsError(false);
     try {
       const r = await apiGenerateInsights();
       setGenResult(r.generated > 0 ? `${r.generated} insights generated` : r.message || 'No insights generated');
       if (r.generated > 0) await loadData();
       setTimeout(() => setGenResult(''), 4000);
     } catch (e) {
-      setGenResult(e instanceof Error ? e.message : 'Failed');
+      setGenIsError(true);
+      setGenResult(e instanceof Error ? e.message : 'Failed to generate insights');
     } finally { setGenerating(false); }
   };
 
   const handleDelete = async (id: string) => {
-    await apiDeleteKnowledgeEntry(id);
-    setInsights(prev => prev.filter(i => i.id !== id));
+    setLoadError('');
+    try {
+      await apiDeleteKnowledgeEntry(id);
+      setInsights(prev => prev.filter(i => i.id !== id));
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Failed to remove insight');
+    }
   };
 
   const entries = tab === 'standards' ? standards : insights;
@@ -83,9 +98,9 @@ export default function KnowledgePage() {
           {/* Title */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
             <div>
-              <h2 className="font-display font-semibold text-[24px]" style={{ color: 'var(--text-bright)' }}>
+              <h1 className="font-display font-semibold text-[24px]" style={{ color: 'var(--text-bright)' }}>
                 Knowledge Base
-              </h2>
+              </h1>
               <p className="text-[13px]" style={{ color: 'var(--text-abyss)' }}>
                 DD standards, checklists, and AI-generated cross-project insights
               </p>
@@ -99,23 +114,23 @@ export default function KnowledgePage() {
                 { key: 'standards' as Tab, label: 'DD Standards', count: standards.length },
                 { key: 'insights' as Tab, label: 'Your Insights', count: insights.length },
               ]).map(t => (
-                <button key={t.key} onClick={() => setTab(t.key)}
+                <button type="button" key={t.key} onClick={() => setTab(t.key)}
                   className="pressable rounded-xl px-4 py-2 text-[12px] font-medium shrink-0 active:scale-95"
                   style={{
                     background: tab === t.key ? 'rgba(0,180,216,0.12)' : 'transparent',
                     border: tab === t.key ? '1px solid rgba(0,180,216,0.25)' : '1px solid var(--glass-border)',
                     color: tab === t.key ? 'var(--glow)' : 'var(--text-abyss)',
                   }}>
-                  {t.label}
+                  {t.label}{t.count > 0 ? ` (${t.count})` : ''}
                 </button>
               ))}
             </div>
 
             {tab === 'insights' && (
-              <button onClick={handleGenerate} disabled={generating}
-                className="pressable flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-medium active:scale-95"
-                style={{ background: 'var(--glow)', color: 'var(--abyss)', opacity: generating ? 0.5 : 1 }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <button type="button" onClick={handleGenerate} disabled={generating}
+                className="btn-primary pressable flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-medium active:scale-95"
+                style={{ opacity: generating ? 0.5 : 1 }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
                 </svg>
                 {generating ? 'Analyzing...' : 'Generate Insights'}
@@ -123,9 +138,20 @@ export default function KnowledgePage() {
             )}
           </div>
 
+          {loadError && (
+            <div role="alert" className="rounded-xl px-4 py-2.5 mb-4 text-[12px]"
+              style={{ background: 'rgba(229,57,53,0.12)', border: '1px solid rgba(229,57,53,0.28)', color: 'var(--status-error)' }}>
+              {loadError}
+            </div>
+          )}
+
           {genResult && (
-            <div className="rounded-xl px-4 py-2.5 mb-4 text-[12px]"
-              style={{ background: 'rgba(74,222,128,0.08)', border: '1px solid rgba(74,222,128,0.20)', color: '#4ade80' }}>
+            <div role={genIsError ? 'alert' : 'status'} className="rounded-xl px-4 py-2.5 mb-4 text-[12px]"
+              style={{
+                background: genIsError ? 'rgba(229,57,53,0.12)' : 'rgba(74,222,128,0.10)',
+                border: `1px solid ${genIsError ? 'rgba(229,57,53,0.28)' : 'rgba(74,222,128,0.24)'}`,
+                color: genIsError ? 'var(--status-error)' : 'var(--status-success)',
+              }}>
               {genResult}
             </div>
           )}
@@ -172,23 +198,23 @@ export default function KnowledgePage() {
             <div className="space-y-2">
               {entries.map(entry => {
                 const isExpanded = expandedId === entry.id;
-                const catColor = CAT_COLORS[entry.category] || 'var(--text-abyss)';
+                const catStyle = CAT_STYLES[entry.category] || { color: 'var(--text-abyss)', bg: 'rgba(0,180,216,0.08)', border: 'rgba(0,180,216,0.18)' };
                 return (
                   <div key={entry.id}
                     className="glass rounded-2xl overflow-hidden transition-all"
                     style={{ border: '1px solid var(--glass-border)' }}>
                     {/* Header — always visible */}
-                    <button onClick={() => setExpandedId(isExpanded ? null : entry.id)}
+                    <button type="button" onClick={() => setExpandedId(isExpanded ? null : entry.id)}
                       className="w-full flex items-start gap-3 px-5 py-4 text-left transition-colors hover:bg-[rgba(0,180,216,0.03)]">
                       {/* Category dot */}
-                      <div className="w-2 h-2 rounded-full shrink-0 mt-1.5" style={{ background: catColor }} />
+                      <div className="w-2 h-2 rounded-full shrink-0 mt-1.5" style={{ background: catStyle.color }} />
                       <div className="flex-1 min-w-0">
                         <p className="text-[14px] font-medium" style={{ color: 'var(--text-bright)' }}>
                           {entry.title}
                         </p>
                         <div className="flex items-center gap-2 mt-1 flex-wrap">
                           <span className="text-[9px] font-bold uppercase rounded-full px-2 py-[1px]"
-                            style={{ background: `${catColor}15`, color: catColor, border: `1px solid ${catColor}30` }}>
+                            style={{ background: catStyle.bg, color: catStyle.color, border: `1px solid ${catStyle.border}` }}>
                             {entry.category}
                           </span>
                           {entry.source && (
@@ -229,9 +255,9 @@ export default function KnowledgePage() {
                             <span className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>
                               {entry.created_at ? new Date(entry.created_at).toLocaleDateString() : ''}
                             </span>
-                            <button onClick={() => handleDelete(entry.id)}
-                              className="pressable text-[10px] px-2 py-1 rounded hover:bg-[rgba(255,80,80,0.08)]"
-                              style={{ color: '#ff6b6b' }}>
+                            <button type="button" onClick={() => handleDelete(entry.id)}
+                              className="pressable text-[10px] px-2 py-1 rounded hover:bg-[rgba(229,57,53,0.10)]"
+                              style={{ color: 'var(--status-error)' }}>
                               Remove
                             </button>
                           </div>

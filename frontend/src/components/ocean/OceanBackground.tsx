@@ -1,29 +1,14 @@
-import { memo, useState, useEffect } from 'react';
+import { memo } from 'react';
 import { DepthGradient } from './DepthGradient';
 import { SurfaceGlow } from './SurfaceGlow';
 import { GodRays } from './GodRays';
 import LightRays from './LightRays';
 import Particles from './Particles';
 import SunnyOceanBackground from './SunnyOceanBackground';
-
-function useIsLightTheme() {
-  const [isLight, setIsLight] = useState(() =>
-    document.documentElement.getAttribute('data-theme') === 'light'
-  );
-
-  useEffect(() => {
-    const obs = new MutationObserver(() => {
-      setIsLight(document.documentElement.getAttribute('data-theme') === 'light');
-    });
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => obs.disconnect();
-  }, []);
-
-  return isLight;
-}
+import { useTheme } from '@/lib/theme';
 
 const OceanBackground = memo(function OceanBackground() {
-  const isLight = useIsLightTheme();
+  const isLight = useTheme() === 'light';
 
   if (isLight) {
     return <SunnyOceanBackground />;

@@ -2,13 +2,13 @@ import { create } from 'zustand';
 import type { UploadedFile, ChatMessage, AnalysisResult } from '@/types/analysis';
 import {
   apiLogin, apiRegister, apiGoogleAuth, apiMe, apiUpdateRole, apiUpdatePerspective,
-  apiListProjects, apiCreateProject,
+  apiListProjects, apiCreateProject, apiGetProject,
   apiUploadDocument, apiProcessDocument, apiListDocuments, apiDeleteDocument,
   apiSubmitQuery, apiListQueries,
   apiListConversations, apiCreateConversation, apiDeleteConversation, apiListConversationQueries,
-  apiProjectStats, apiProjectInsights, apiDocumentReport,
+  apiProjectStats, apiDocumentReport,
   type Project, type DocInfo, type QueryResult, type QuerySummary, type ProjectStats, type PipelineStep,
-  type ConversationInfo, type ProjectInsights, type DocumentReport,
+  type ConversationInfo, type DocumentReport,
 } from '@/api/client';
 
 /* ── Auth Store ─────────────────────────────────────── */
@@ -26,37 +26,24 @@ interface AuthStore {
   logout: () => void;
 }
 
-const DEMO_EMAIL = 'demo@docanalyser.dev';
-const DEMO_PASSWORD = 'demo123';
-const DEMO_TOKEN = 'demo-token';
-
 export const useAuthStore = create<AuthStore>((set, get) => ({
   user: null,
   isAuthenticated: !!localStorage.getItem('aidd_token'),
   userLoaded: false,
   login: async (email, password) => {
-    // Simple offline demo login (works without backend).
-    if (email === DEMO_EMAIL && password === DEMO_PASSWORD) {
-      localStorage.setItem('aidd_token', DEMO_TOKEN);
-      set({
-        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'admin', perspective: 'vc_analyst' },
-        isAuthenticated: true,
-      });
-      return;
-    }
-    const r = await apiLogin(email, password);
+    const r = await apiLogin(email.trim(), password);
     localStorage.setItem('aidd_token', r.token);
-    set({ user: r.user, isAuthenticated: true });
+    set({ user: r.user, isAuthenticated: true, userLoaded: true });
   },
   register: async (name, email, password) => {
-    const r = await apiRegister(name, email, password);
+    const r = await apiRegister(name.trim(), email.trim(), password);
     localStorage.setItem('aidd_token', r.token);
-    set({ user: r.user, isAuthenticated: true });
+    set({ user: r.user, isAuthenticated: true, userLoaded: true });
   },
   googleLogin: async (googleToken) => {
     const r = await apiGoogleAuth(googleToken);
     localStorage.setItem('aidd_token', r.token);
-    set({ user: r.user, isAuthenticated: true });
+    set({ user: r.user, isAuthenticated: true, userLoaded: true });
   },
   updateRole: async (role) => {
     await apiUpdateRole(role);
@@ -74,24 +61,21 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       set({ user: null, isAuthenticated: false, userLoaded: true });
       return;
     }
-    if (token === DEMO_TOKEN) {
-      set({
-        user: { id: 'demo-user', email: DEMO_EMAIL, name: 'Demo User', role: 'admin', perspective: 'vc_analyst' },
-        isAuthenticated: true, userLoaded: true,
-      });
-      return;
-    }
     try {
       const u = await apiMe();
       set({ user: u, isAuthenticated: true, userLoaded: true });
     } catch {
       localStorage.removeItem('aidd_token');
+      sessionStorage.removeItem('aidd_project_id');
       set({ user: null, isAuthenticated: false, userLoaded: true });
     }
   },
   logout: () => {
     localStorage.removeItem('aidd_token');
-    set({ user: null, isAuthenticated: false });
+    sessionStorage.removeItem('aidd_project_id');
+    useAnalysisStore.getState().clearProject();
+    useAnalysisStore.getState().reset();
+    set({ user: null, isAuthenticated: false, userLoaded: true });
   },
 }));
 
@@ -107,8 +91,10 @@ interface AnalysisStore {
   currentProject: Project | null;
   projects: Project[];
   loadProjects: () => Promise<void>;
-  createProject: (name: string, company?: string, industry?: string) => Promise<Project>;
+  createProject: (name: string, company?: string, industry?: string, extra?: Record<string, string>) => Promise<Project>;
   selectProject: (p: Project) => void;
+  restoreProject: () => Promise<Project | null>;
+  clearProject: () => void;
 
   documents: DocInfo[];
   loadDocuments: () => Promise<void>;
@@ -187,18 +173,46 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
   }),
 
   loadProjects: async () => { set({ projects: await apiListProjects() }); },
-  createProject: async (name, company, industry, extra?: Record<string, string>) => {
+  createProject: async (name, company, industry, extra) => {
     const p = await apiCreateProject({ name, company_name: company, industry, ...extra });
-    set((s) => ({ projects: [p, ...s.projects], currentProject: p }));
+    sessionStorage.setItem('aidd_project_id', p.id);
+    set((s) => ({
+      projects: [p, ...s.projects],
+      currentProject: p,
+      result: null, messages: [], queryHistory: [], currentQuery: null,
+      pipelineSteps: [], stats: null, documents: [], files: [], realFiles: new Map(),
+      conversations: [], currentConversation: null,
+    }));
     return p;
   },
-  selectProject: (p) => set({
-    currentProject: p,
-    // Clear project-specific state when switching
-    result: null, messages: [], queryHistory: [], currentQuery: null,
-    pipelineSteps: [], stats: null, documents: [], files: [], realFiles: new Map(),
-    conversations: [], currentConversation: null,
-  }),
+  selectProject: (p) => {
+    sessionStorage.setItem('aidd_project_id', p.id);
+    set({
+      currentProject: p,
+      // Clear project-specific state when switching
+      result: null, messages: [], queryHistory: [], currentQuery: null,
+      pipelineSteps: [], stats: null, documents: [], files: [], realFiles: new Map(),
+      conversations: [], currentConversation: null,
+    });
+  },
+  restoreProject: async () => {
+    const existing = get().currentProject;
+    if (existing) return existing;
+    const savedId = sessionStorage.getItem('aidd_project_id');
+    if (!savedId) return null;
+    try {
+      const p = await apiGetProject(savedId);
+      set({ currentProject: p });
+      return p;
+    } catch {
+      sessionStorage.removeItem('aidd_project_id');
+      return null;
+    }
+  },
+  clearProject: () => {
+    sessionStorage.removeItem('aidd_project_id');
+    set({ currentProject: null, projects: [] });
+  },
 
   loadDocuments: async () => {
     const p = get().currentProject;
@@ -279,11 +293,12 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       if (q.structured_answer) {
         const sa = q.structured_answer;
         msgs.push({
-          id: q.id + '-a', role: 'assistant',
+          id: q.id + '-a', queryId: q.id, role: 'assistant',
           text: sa.summary || 'Analysis complete.',
           hasGraph: (sa.findings?.length ?? 0) > 0,
           graphType: (sa.findings?.length ?? 0) > 0 ? 'bar' : null,
           graphData: sa as unknown as Record<string, unknown>,
+          reviewStatus: q.review_status || 'pending_review',
           timestamp: new Date(q.created_at),
         });
       }
@@ -398,11 +413,12 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
       if (q.structured_answer) {
         const sa = q.structured_answer;
         msgs.push({
-          id: q.id + '-a', role: 'assistant',
+          id: q.id + '-a', queryId: q.id, role: 'assistant',
           text: sa.summary || 'Analysis complete.',
           hasGraph: (sa.findings?.length ?? 0) > 0,
           graphType: (sa.findings?.length ?? 0) > 0 ? 'bar' : null,
           graphData: sa as unknown as Record<string, unknown>,
+          reviewStatus: q.review_status || 'pending_review',
           timestamp: new Date(q.created_at),
         });
       }
@@ -461,7 +477,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => ({
           text: sa?.summary || r.raw_answer?.slice(0, 300) || 'Done.',
           hasGraph: has, graphType,
           graphData: sa as unknown as Record<string, unknown>,
-          reviewStatus: (r as any).review_status || 'pending_review',
+          reviewStatus: r.review_status || 'pending_review',
           timestamp: new Date(),
         }],
         isChatLoading: false,

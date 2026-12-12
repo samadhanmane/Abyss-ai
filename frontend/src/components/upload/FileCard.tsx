@@ -41,16 +41,19 @@ export default function FileCard({ file, onRemove }: Props) {
       exit={{ opacity: 0, y: -8, scale: 0.92 }}
       transition={{ duration: 0.25, ease: [0.34, 1.56, 0.64, 1] }}
       className="glass rounded-full cursor-default"
-      style={{ padding: '5px 14px 5px 10px' }}
+      style={{
+        padding: '5px 14px 5px 10px',
+        border: file.status === 'error' ? '1px solid rgba(229,57,53,0.45)' : undefined,
+      }}
     >
       <div className="flex items-center gap-2">
-        <Icon className="w-[14px] h-[14px] flex-shrink-0" style={{ color: iconColor }} />
+        <Icon className="w-[14px] h-[14px] flex-shrink-0" style={{ color: file.status === 'error' ? 'var(--status-error)' : iconColor }} />
         <span
           style={{
             fontFamily: 'DM Sans',
-            fontWeight: 300,
+            fontWeight: 400,
             fontSize: 12,
-            color: 'var(--text-mid)',
+            color: file.status === 'error' ? 'var(--status-error)' : 'var(--text-mid)',
             maxWidth: 128,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -59,8 +62,8 @@ export default function FileCard({ file, onRemove }: Props) {
         >
           {file.name}
         </span>
-        <span style={{ fontFamily: 'DM Sans', fontWeight: 300, fontSize: 11, color: 'var(--text-abyss)' }}>
-          {formatSize(file.size)}
+        <span style={{ fontFamily: 'DM Sans', fontWeight: 400, fontSize: 11, color: file.status === 'error' ? 'var(--status-error)' : 'var(--text-abyss)' }}>
+          {file.status === 'error' ? 'Failed' : formatSize(file.size)}
         </span>
         <button
           type="button"

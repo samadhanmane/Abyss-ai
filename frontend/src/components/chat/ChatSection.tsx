@@ -18,14 +18,15 @@ export default function ChatSection() {
   }, [messages, isChatLoading]);
 
   // Load suggestions when project changes and no messages
+  const projectId = currentProject?.id;
   useEffect(() => {
-    if (!currentProject || messages.length > 0) return;
+    if (!projectId || messages.length > 0) return;
     setLoadingSuggestions(true);
-    apiGetSuggestions(currentProject.id)
+    apiGetSuggestions(projectId)
       .then(r => setSuggestions(r.suggestions || []))
       .catch(() => setSuggestions([]))
       .finally(() => setLoadingSuggestions(false));
-  }, [currentProject?.id, messages.length]);
+  }, [projectId, messages.length]);
 
   const handleSuggestion = (q: string) => {
     sendMessage(q);

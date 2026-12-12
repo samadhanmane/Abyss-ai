@@ -9,13 +9,13 @@ export default function RequestsPage() {
 
   useEffect(() => {
     if (!project) navigate('/projects');
-  }, [project?.id]);
+  }, [project, navigate]);
 
   return (
     <div className="max-w-4xl mx-auto">
-      <h2 className="font-display font-semibold text-[20px] mb-1" style={{ color: 'var(--text-bright)' }}>
+      <h1 className="font-display font-semibold text-[20px] mb-1" style={{ color: 'var(--text-bright)' }}>
         Request List
-      </h2>
+      </h1>
       <p className="text-[12px] mb-2" style={{ color: 'var(--text-abyss)' }}>
         Track document requests between Buy Side and Sell Side
       </p>

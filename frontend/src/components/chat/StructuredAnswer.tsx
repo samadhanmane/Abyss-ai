@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import type { StructuredAnswer as SA, Finding, RedFlag, Source } from '@/api/client';
 import { useDocViewer } from '@/hooks/useDocViewer';
@@ -5,11 +6,11 @@ import { useAnalysisStore } from '@/store/analysisStore';
 
 /* ── Severity palette ── */
 const SEV = {
-  critical: { bg: 'rgba(0,212,255,0.10)', border: 'rgba(0,212,255,0.25)', text: 'var(--ray)' },
-  high:     { bg: 'rgba(0,212,255,0.08)', border: 'rgba(0,212,255,0.18)', text: 'var(--ray)' },
-  medium:   { bg: 'rgba(0,180,216,0.08)', border: 'rgba(0,180,216,0.18)', text: 'var(--glow)' },
-  low:      { bg: 'rgba(72,202,228,0.07)', border: 'rgba(0,180,216,0.14)', text: 'rgba(72,202,228,0.95)' },
-  info:     { bg: 'rgba(0,78,106,0.18)', border: 'rgba(0,180,216,0.12)', text: 'var(--text-abyss)' },
+  critical: { bg: 'rgba(229,57,53,0.12)', border: 'rgba(229,57,53,0.28)', text: 'var(--status-error)' },
+  high:     { bg: 'rgba(234,88,12,0.12)', border: 'rgba(234,88,12,0.28)', text: '#ea580c' },
+  medium:   { bg: 'rgba(202,138,4,0.12)', border: 'rgba(202,138,4,0.28)', text: 'var(--status-warning)' },
+  low:      { bg: 'rgba(0,180,216,0.10)', border: 'rgba(0,180,216,0.22)', text: 'var(--glow)' },
+  info:     { bg: 'rgba(0,78,106,0.14)', border: 'rgba(0,180,216,0.14)', text: 'var(--text-abyss)' },
 } as Record<string, { bg: string; border: string; text: string }>;
 
 function sev(s: string) { return SEV[s] || SEV.info; }
@@ -126,6 +127,7 @@ interface Props {
 export default function StructuredAnswer({ data, complexity }: Props) {
   const documents = useAnalysisStore((s) => s.documents);
   const openViewer = useDocViewer((s) => s.open);
+  const [citeWarning, setCiteWarning] = useState('');
 
   const coverage = data.data_coverage;
   const hasCoverage = coverage && typeof coverage.score === 'number';
@@ -140,18 +142,27 @@ export default function StructuredAnswer({ data, complexity }: Props) {
 
   /** Resolve filename to document ID and open the viewer */
   const handleCite = (filename: string, page: number) => {
-    // Find the document by matching filename (partial match)
-    const doc = documents.find(d =>
-      d.filename.toLowerCase().includes(filename.toLowerCase()) ||
-      filename.toLowerCase().includes(d.filename.toLowerCase())
-    );
+    const clean = filename.toLowerCase().trim();
+    const doc =
+      documents.find(d => d.filename.toLowerCase() === clean) ||
+      documents.find(d => d.filename.toLowerCase().includes(clean) || clean.includes(d.filename.toLowerCase()));
     if (doc) {
+      setCiteWarning('');
       openViewer(doc.id, doc.filename, page);
+    } else {
+      setCiteWarning(`Document "${filename}" is not available in the current Data Room.`);
+      setTimeout(() => setCiteWarning(''), 3500);
     }
   };
 
   return (
     <div className="space-y-4">
+      {citeWarning && (
+        <div role="status" className="rounded-xl px-3 py-2 text-[11px]"
+          style={{ background: 'rgba(202,138,4,0.10)', border: '1px solid rgba(202,138,4,0.24)', color: 'var(--status-warning)' }}>
+          {citeWarning}
+        </div>
+      )}
 
       {/* ── Header: Complexity + Completeness ── */}
       {(complexity || hasCoverage) && (

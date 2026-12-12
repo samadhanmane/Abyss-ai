@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import type { ChatMessage as ChatMessageType } from '@/types/analysis';
@@ -18,6 +18,10 @@ export default function ChatMessage({ message }: Props) {
   const [showRaw, setShowRaw] = useState(false);
   const [copied, setCopied] = useState(false);
   const [reviewStatus, setReviewStatus] = useState(message.reviewStatus || 'pending_review');
+
+  useEffect(() => {
+    setReviewStatus(message.reviewStatus || 'pending_review');
+  }, [message.id, message.reviewStatus]);
 
   const handleCopy = useCallback(() => {
     let text = message.text + '\n';
@@ -64,10 +68,10 @@ export default function ChatMessage({ message }: Props) {
       }
     }
 
-    navigator.clipboard.writeText(text.trim()).then(() => {
+    navigator.clipboard?.writeText(text.trim()).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    });
+    }).catch(() => {});
   }, [message.text, sa]);
 
   if (isUser) {
@@ -128,13 +132,15 @@ export default function ChatMessage({ message }: Props) {
 
         {/* Copy button */}
         <button
+          type="button"
           onClick={handleCopy}
-          className="absolute top-2 right-2 opacity-0 group-hover/msg:opacity-100 transition-opacity pressable rounded-md p-1"
+          aria-label="Copy response"
+          className="absolute top-2 right-2 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 transition-opacity pressable rounded-md p-1"
           style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid var(--glass-border)' }}
           title="Copy response"
         >
           {copied ? (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--status-success)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="20 6 9 17 4 12"/>
             </svg>
           ) : (
@@ -146,7 +152,7 @@ export default function ChatMessage({ message }: Props) {
 
         {sa?.needs_more_data && (
           <div className="mt-3 rounded-[12px] px-3.5 py-2.5 text-[12px] flex items-start gap-2"
-            style={{ background: 'rgba(0,78,106,0.25)', border: '1px solid rgba(0,180,216,0.15)', color: 'var(--text-mid)' }}>
+            style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--text-mid)' }}>
             <span className="text-[14px] mt-[-1px]">&#9888;</span>
             <div>
               <span style={{ fontWeight: 500 }}>Insufficient Data</span>
@@ -174,7 +180,7 @@ export default function ChatMessage({ message }: Props) {
         <div className="flex flex-wrap gap-1.5 mb-2 max-w-[74%]">
           {sa.red_flags.slice(0, 3).map((rf, i) => (
             <span key={i} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium"
-              style={{ background: 'rgba(255,80,80,0.10)', border: '1px solid rgba(255,80,80,0.20)', color: '#ff6b6b' }}>
+              style={{ background: 'rgba(229,57,53,0.12)', border: '1px solid rgba(229,57,53,0.24)', color: 'var(--status-error)' }}>
               &#9873; {rf.title}
             </span>
           ))}
@@ -186,7 +192,7 @@ export default function ChatMessage({ message }: Props) {
         <div className="flex items-center gap-3 mb-2 max-w-[74%] group/conf relative">
           <span className="text-[10px] cursor-help" style={{ color: 'var(--text-abyss)' }}>Confidence</span>
           <div className="flex-1 h-[3px] rounded-full" style={{ background: 'rgba(0,180,216,0.12)', maxWidth: 120 }}>
-            <div className="h-full rounded-full" style={{ width: `${sa.confidence}%`, background: sa.confidence > 70 ? 'var(--glow)' : '#ff6b6b' }} />
+            <div className="h-full rounded-full" style={{ width: `${sa.confidence}%`, background: sa.confidence > 70 ? 'var(--glow)' : 'var(--status-error)' }} />
           </div>
           <span className="text-[10px] font-mono" style={{ color: 'var(--text-mid)' }}>{sa.confidence}%</span>
           {/* Tooltip */}
@@ -202,7 +208,11 @@ export default function ChatMessage({ message }: Props) {
       {/* Human-in-the-Loop Review */}
       {!isUser && message.queryId && (
         <div className="max-w-[74%]">
-          <ReviewBanner queryId={message.queryId} initialStatus={reviewStatus} onStatusChange={s => setReviewStatus(s as any)} />
+          <ReviewBanner
+            queryId={message.queryId}
+            initialStatus={reviewStatus}
+            onStatusChange={s => setReviewStatus(s as ChatMessageType['reviewStatus'])}
+          />
         </div>
       )}
 

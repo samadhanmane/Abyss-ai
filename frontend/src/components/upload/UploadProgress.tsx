@@ -5,7 +5,8 @@ import { useAnalysisStore } from '@/store/analysisStore';
 export default function UploadProgress() {
   const files = useAnalysisStore((s) => s.files);
   const activeUploads = files.filter(f => f.status === 'uploading' || f.status === 'ready');
-  const recentDone = files.filter(f => f.status === 'done');
+  const recentDoneOrError = files.filter(f => f.status === 'done' || f.status === 'error');
+  const recentCount = recentDoneOrError.length;
 
   const [showPopup, setShowPopup] = useState(false);
   const [popupFiles, setPopupFiles] = useState(files);
@@ -13,16 +14,15 @@ export default function UploadProgress() {
   useEffect(() => {
     if (activeUploads.length > 0) {
       setShowPopup(true);
-      setPopupFiles(files.filter(f => f.status === 'uploading' || f.status === 'ready' || f.status === 'done'));
-    } else if (showPopup && recentDone.length > 0) {
-      setPopupFiles(prev => prev.map(f => {
-        const current = files.find(x => x.id === f.id);
-        return current || f;
-      }));
-      const t = setTimeout(() => setShowPopup(false), 2000);
+      setPopupFiles(files.filter(f => f.status === 'uploading' || f.status === 'ready' || f.status === 'done' || f.status === 'error'));
+    } else if (showPopup && recentCount > 0) {
+      setPopupFiles(prev => prev.map(f => files.find(x => x.id === f.id) || f));
+      const t = setTimeout(() => setShowPopup(false), 3000);
       return () => clearTimeout(t);
+    } else if (activeUploads.length === 0 && recentCount === 0) {
+      setShowPopup(false);
     }
-  }, [activeUploads.length, files]);
+  }, [activeUploads.length, recentCount, showPopup, files]);
 
   return (
     <AnimatePresence>
@@ -46,22 +46,35 @@ export default function UploadProgress() {
               </span>
             </div>
             <div className="px-4 py-2 flex flex-col gap-2 max-h-[200px] overflow-y-auto">
-              {popupFiles.filter(f => f.status !== 'error').map((f) => (
+              {popupFiles.map((f) => (
                 <div key={f.id}>
                   <div className="flex items-center justify-between mb-1">
                     <span style={{ fontSize: 11, color: 'var(--text-mid)', fontFamily: 'DM Sans' }} className="truncate max-w-[200px]">
                       {f.name}
                     </span>
-                    <span style={{ fontSize: 10, color: f.status === 'done' ? '#4ade80' : 'var(--glow)', fontFamily: 'JetBrains Mono, monospace', fontWeight: 600 }}>
-                      {f.status === 'done' ? '\u2713' : `${f.progress ?? 0}%`}
+                    <span
+                      style={{
+                        fontSize: 10,
+                        color: f.status === 'error' ? 'var(--status-error)' : f.status === 'done' ? 'var(--status-success)' : 'var(--glow)',
+                        fontFamily: 'JetBrains Mono, monospace',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {f.status === 'error' ? 'Failed' : f.status === 'done' ? '\u2713' : `${f.progress ?? 0}%`}
                     </span>
                   </div>
                   <div className="w-full h-[3px] rounded-full overflow-hidden" style={{ background: 'rgba(0,180,216,0.12)' }}>
                     <motion.div
                       className="h-full rounded-full"
-                      style={{ background: f.status === 'done' ? '#4ade80' : 'linear-gradient(90deg, var(--glow), var(--ray))' }}
+                      style={{
+                        background: f.status === 'error'
+                          ? 'var(--status-error)'
+                          : f.status === 'done'
+                            ? 'var(--status-success)'
+                            : 'linear-gradient(90deg, var(--glow), var(--ray))',
+                      }}
                       initial={{ width: 0 }}
-                      animate={{ width: `${f.status === 'done' ? 100 : (f.progress ?? 0)}%` }}
+                      animate={{ width: `${f.status === 'done' || f.status === 'error' ? 100 : (f.progress ?? 0)}%` }}
                       transition={{ duration: 0.3, ease: 'easeOut' }}
                     />
                   </div>

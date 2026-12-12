@@ -4,10 +4,33 @@
  * Local: Falls back to localhost:8000/api (proxied by Vite in dev)
  */
 
-const BASE = import.meta.env.VITE_API_URL ?? '/api';
+export const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
+const BASE = API_BASE;
 
-function getToken(): string | null {
+export function getToken(): string | null {
   return localStorage.getItem('aidd_token');
+}
+
+function handleUnauthorized(path: string) {
+  const isAuthAttempt =
+    path.startsWith('/auth/login') ||
+    path.startsWith('/auth/register') ||
+    path.startsWith('/auth/google') ||
+    path.startsWith('/auth/reset-password');
+  if (isAuthAttempt) return;
+  localStorage.removeItem('aidd_token');
+  sessionStorage.removeItem('aidd_project_id');
+  if (window.location.pathname !== '/signin') {
+    window.location.href = '/signin';
+  }
+}
+
+class HttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 async function request<T>(path: string, opts: RequestInit = {}, retries = 2): Promise<T> {
@@ -22,26 +45,24 @@ async function request<T>(path: string, opts: RequestInit = {}, retries = 2): Pr
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetch(`${BASE}${path}`, { ...opts, headers });
-      if (res.status === 503 || res.status === 502) {
-        // Server sleeping/restarting — retry with backoff
-        if (attempt < retries) {
-          await new Promise(r => setTimeout(r, (attempt + 1) * 2000));
-          continue;
-        }
+      if ((res.status === 503 || res.status === 502) && attempt < retries) {
+        await new Promise(r => setTimeout(r, (attempt + 1) * 2000));
+        continue;
       }
       if (res.status === 401) {
-        localStorage.removeItem('aidd_token');
-        window.location.href = '/signin';
-        throw new Error('Session expired');
+        const err = await res.json().catch(() => ({ detail: 'Session expired' }));
+        handleUnauthorized(path);
+        throw new HttpError(err.detail || 'Session expired', 401);
       }
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail || `Request failed: ${res.status}`);
+        throw new HttpError(err.detail || `Request failed: ${res.status}`, res.status);
       }
       return res.json();
     } catch (e) {
+      if (e instanceof HttpError) throw e;
       lastError = e instanceof Error ? e : new Error(String(e));
-      if (attempt < retries && (lastError.message.includes('fetch') || lastError.message.includes('network') || lastError.message.includes('503'))) {
+      if (attempt < retries) {
         await new Promise(r => setTimeout(r, (attempt + 1) * 2000));
         continue;
       }
@@ -50,11 +71,49 @@ async function request<T>(path: string, opts: RequestInit = {}, retries = 2): Pr
   throw lastError || new Error('Request failed');
 }
 
+export async function apiDownloadFile(path: string, filename: string): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`${BASE}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (res.status === 401) {
+    handleUnauthorized(path);
+    throw new Error('Session expired');
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || `Export failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function apiUploadDocumentWithMeta(
+  projectId: string,
+  file: File,
+  opts: { workstream?: string; folderId?: string | null; requestItemId?: string } = {},
+): Promise<{ id: string; filename: string; status: string; size: number }> {
+  const fd = new FormData();
+  fd.append('project_id', projectId);
+  fd.append('file', file);
+  if (opts.workstream) fd.append('workstream', opts.workstream);
+  if (opts.folderId) fd.append('folder_id', opts.folderId);
+  if (opts.requestItemId) fd.append('request_item_id', opts.requestItemId);
+  return request('/documents/upload', { method: 'POST', body: fd }, 0);
+}
+
 // ── Auth ──────────────────────────────────────────────
 
 export interface AuthResponse {
   token: string;
-  user: { id: string; email: string; name: string; role: string; perspective: string | null };
+  user: { id: string; email: string; name: string; role: string; perspective: string | null; is_verified?: boolean };
 }
 
 export async function apiRegister(name: string, email: string, password: string): Promise<AuthResponse> {
@@ -123,7 +182,14 @@ export interface Project {
   company_name?: string;
   industry?: string;
   deal_type?: string;
+  legal_form?: string;
+  registered_office?: string;
+  country?: string;
+  employee_count?: string;
+  revenue_size?: string;
+  deal_value?: string;
   description?: string;
+  my_role?: string | null;
   document_count?: number;
   query_count?: number;
   created_at: string;
@@ -167,6 +233,13 @@ export interface DocInfo {
   id: string;
   filename: string;
   status: string;
+  workstream?: string;
+  folder_id?: string | null;
+  version?: number;
+  parent_doc_id?: string | null;
+  tags?: string[];
+  language?: string;
+  request_item_id?: string | null;
   page_count: number | null;
   chunk_count: number | null;
   file_size: number;
@@ -255,8 +328,8 @@ export interface DocContent {
   preview: string | null;
 }
 
-export async function apiGetDocumentContent(docId: string): Promise<DocContent> {
-  return request(`/documents/${docId}/content`);
+export async function apiGetDocumentContent(docId: string, signal?: AbortSignal): Promise<DocContent> {
+  return request(`/documents/${docId}/content`, { signal });
 }
 
 // ── Conversations ────────────────────────────────────
@@ -296,6 +369,7 @@ export interface QueryResult {
   query_id: string;
   conversation_id?: string;
   status: string;
+  review_status?: string;
   structured_answer: StructuredAnswer;
   raw_answer: string;
   pipeline: PipelineStep[];
@@ -379,6 +453,7 @@ export interface QuerySummary {
   structured_answer: StructuredAnswer | null;
   sources_count: number;
   audit_passed: boolean | null;
+  review_status?: string;
   processing_time_ms: number | null;
   created_at: string;
 }

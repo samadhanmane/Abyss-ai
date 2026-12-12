@@ -74,7 +74,7 @@ export default function NavSidebar({ mobileOpen, onClose }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (project) {
+    if (project?.id) {
       apiGetMyRole(project.id)
         .then(r => { setRole(r.role); setFeatures(r.features || []); })
         .catch(() => setFeatures(['dashboard', 'requests', 'dataroom', 'upload', 'audit', 'team']));
@@ -113,11 +113,11 @@ export default function NavSidebar({ mobileOpen, onClose }: Props) {
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="px-5 pt-5 pb-2 flex items-center justify-between">
-        <div className="cursor-pointer" onClick={() => handleNav('/projects')}>
+        <button type="button" onClick={() => handleNav('/projects')} aria-label="Back to projects" className="cursor-pointer">
           <AbyssLogo size="sm" />
-        </div>
+        </button>
         {/* Close button — mobile only */}
-        <button onClick={onClose} className="lg:hidden p-1 rounded-lg hover:bg-[rgba(0,180,216,0.10)]">
+        <button type="button" onClick={onClose} aria-label="Close navigation menu" className="lg:hidden p-1 rounded-lg hover:bg-[var(--surface-hover)]">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-mid)" strokeWidth="2" strokeLinecap="round">
             <path d="M18 6L6 18M6 6l12 12"/>
           </svg>
@@ -180,11 +180,11 @@ export default function NavSidebar({ mobileOpen, onClose }: Props) {
 
         {showPerspectiveMenu && (
           <div
-            className="absolute bottom-full left-3 right-3 mb-1 rounded-xl overflow-hidden"
+            className="absolute bottom-full left-3 right-3 mb-1 rounded-xl overflow-hidden backdrop-blur-xl"
             style={{
-              background: 'var(--glass-deep)',
+              background: 'var(--panel-elevated)',
               border: '1px solid var(--glass-border)',
-              boxShadow: '0 -8px 32px rgba(0,0,0,0.4)',
+              boxShadow: 'var(--shadow-dropdown)',
               maxHeight: 280,
               overflowY: 'auto',
             }}
@@ -245,19 +245,19 @@ export default function NavSidebar({ mobileOpen, onClose }: Props) {
       {mobileOpen && (
         <div
           className="fixed inset-0 z-40 lg:hidden"
-          style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}
+          style={{ background: 'var(--overlay-scrim)', backdropFilter: 'blur(4px)' }}
           onClick={onClose}
         />
       )}
 
       {/* Mobile drawer */}
       <aside
-        className="fixed left-0 top-0 h-full z-50 lg:hidden flex flex-col transition-transform duration-300 ease-out"
+        className="fixed left-0 top-0 h-full z-50 lg:hidden flex flex-col transition-transform duration-300 ease-out backdrop-blur-xl"
         style={{
           width: 280,
-          background: 'var(--glass-deep)',
+          background: 'var(--panel-elevated)',
           borderRight: '1px solid var(--glass-border)',
-          boxShadow: mobileOpen ? '4px 0 32px rgba(0,0,0,0.5)' : 'none',
+          boxShadow: mobileOpen ? 'var(--shadow-drawer)' : 'none',
           transform: mobileOpen ? 'translateX(0)' : 'translateX(-100%)',
         }}
       >

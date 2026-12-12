@@ -34,7 +34,6 @@ export default function LightRays({ variant = "dark" }: { variant?: OceanVariant
     <div className="absolute top-0 left-0 right-0 h-[78%] z-[2]">
       {patches.map((p, i) => (
         <div
-          // eslint-disable-next-line react/no-array-index-key
           key={i}
           style={{
             position: "absolute",

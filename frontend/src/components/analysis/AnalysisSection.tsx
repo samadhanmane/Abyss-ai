@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, type ComponentProps } from 'react';
 import { apiRunAnalysis } from '@/api/client';
 import { useAnalysisStore } from '@/store/analysisStore';
 import ReviewBanner from '@/components/ui/ReviewBanner';
@@ -7,6 +7,11 @@ import SentimentView from './SentimentView';
 import LegalSentimentView from './LegalSentimentView';
 
 type AnalysisType = 'swot' | 'sentiment' | 'legal-sentiment';
+type AnalysisDataMap = {
+  swot?: ComponentProps<typeof SwotView>['data'];
+  sentiment?: ComponentProps<typeof SentimentView>['data'];
+  'legal-sentiment'?: ComponentProps<typeof LegalSentimentView>['data'];
+};
 
 const PRESETS: Array<{ type: AnalysisType; label: string; icon: JSX.Element }> = [
   {
@@ -27,8 +32,14 @@ export default function AnalysisSection() {
   const currentProject = useAnalysisStore((s) => s.currentProject);
   const [activeType, setActiveType] = useState<AnalysisType | null>(null);
   const [loading, setLoading] = useState<AnalysisType | null>(null);
-  const [results, setResults] = useState<Record<string, Record<string, unknown>>>({});
+  const [results, setResults] = useState<AnalysisDataMap>({});
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setActiveType(null);
+    setResults({});
+    setError('');
+  }, [currentProject?.id]);
 
   const handleRun = async (type: AnalysisType) => {
     if (!currentProject) return;
@@ -93,7 +104,7 @@ export default function AnalysisSection() {
 
       {/* Error */}
       {error && (
-        <p className="text-center text-[12px] mb-4" style={{ color: '#ff6b6b' }}>{error}</p>
+        <p role="alert" className="text-center text-[12px] mb-4" style={{ color: 'var(--status-error)' }}>{error}</p>
       )}
 
       {/* Loading */}
@@ -108,10 +119,10 @@ export default function AnalysisSection() {
       {/* Results */}
       {!loading && activeType && results[activeType] && (
         <div className="max-w-[800px] mx-auto">
-          <ReviewBanner storageKey={`analysis-${activeType}-${useAnalysisStore.getState().currentProject?.id}`} />
-          {activeType === 'swot' && <SwotView data={results.swot as any} />}
-          {activeType === 'sentiment' && <SentimentView data={results.sentiment as any} />}
-          {activeType === 'legal-sentiment' && <LegalSentimentView data={results['legal-sentiment'] as any} />}
+          <ReviewBanner storageKey={`analysis-${activeType}-${currentProject?.id || 'default'}`} />
+          {activeType === 'swot' && results.swot && <SwotView data={results.swot} />}
+          {activeType === 'sentiment' && results.sentiment && <SentimentView data={results.sentiment} />}
+          {activeType === 'legal-sentiment' && results['legal-sentiment'] && <LegalSentimentView data={results['legal-sentiment']} />}
         </div>
       )}
     </div>

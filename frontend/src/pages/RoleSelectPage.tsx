@@ -64,11 +64,12 @@ const PERSPECTIVES = [
 
 export default function RoleSelectPage() {
   const navigate = useNavigate();
-  const { user, updatePerspective } = useAuthStore();
+  const { user, updatePerspective, logout } = useAuthStore();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState('');
 
   const handleSelect = async (perspective: string) => {
+    setError('');
     setLoading(perspective);
     try {
       await updatePerspective(perspective);
@@ -84,23 +85,41 @@ export default function RoleSelectPage() {
 
   return (
     <div className="min-h-screen flex flex-col relative">
-      <header className="relative z-10 flex items-center justify-between px-8 h-14">
+      <header className="relative z-10 flex items-center justify-between px-4 sm:px-8 h-14">
         <AbyssLogo size="sm" />
         <div className="flex items-center gap-3">
+          {user?.perspective && (
+            <button
+              type="button"
+              onClick={() => navigate('/projects')}
+              className="glass pressable rounded-full px-3 py-1 text-[12px] font-medium"
+              style={{ color: 'var(--text-mid)' }}
+            >
+              Projects
+            </button>
+          )}
           <ThemeToggle />
-          <span className="text-sm" style={{ color: 'var(--text-mid)' }}>{user?.name}</span>
+          <span className="text-sm hidden sm:inline" style={{ color: 'var(--text-mid)' }}>{user?.name}</span>
+          <button
+            type="button"
+            onClick={() => { logout(); navigate('/signin'); }}
+            className="text-[12px] pressable"
+            style={{ color: 'var(--text-abyss)' }}
+          >
+            Sign out
+          </button>
         </div>
       </header>
 
       <main className="relative z-10 flex-1 flex flex-col items-center px-4 pt-8 pb-12">
-        <motion.h2
+        <motion.h1
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           className="font-display font-semibold text-[24px] md:text-[30px] text-center"
           style={{ color: 'var(--text-bright)', letterSpacing: '-0.02em' }}
         >
           Choose your perspective
-        </motion.h2>
+        </motion.h1>
         <motion.p
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -112,8 +131,11 @@ export default function RoleSelectPage() {
         </motion.p>
 
         {error && (
-          <div className="mt-4 rounded-xl px-4 py-2.5 text-[13px] font-medium"
-            style={{ background: 'rgba(255,80,80,0.10)', color: '#ff6b6b', border: '1px solid rgba(255,80,80,0.20)' }}>
+          <div
+            role="alert"
+            className="mt-4 rounded-xl px-4 py-2.5 text-[13px] font-medium"
+            style={{ background: 'rgba(229,57,53,0.12)', color: 'var(--status-error)', border: '1px solid rgba(229,57,53,0.28)' }}
+          >
             {error}
           </div>
         )}

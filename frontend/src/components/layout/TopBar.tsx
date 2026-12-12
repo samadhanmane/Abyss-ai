@@ -1,8 +1,8 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import { useAuthStore, useAnalysisStore } from '@/store/analysisStore';
 import { useNavigate } from 'react-router-dom';
-import { apiGetSummary, apiSaveSummary, apiGenerateSummary } from '@/api/client';
+import { apiGetSummary, apiSaveSummary, apiGenerateSummary, apiDownloadFile } from '@/api/client';
 
 interface Props {
   className?: string;
@@ -22,6 +22,7 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
   // Executive summary for export
   const [summaryText, setSummaryText] = useState('');
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryFeedback, setSummaryFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showSummaryEditor, setShowSummaryEditor] = useState(false);
 
   // PDF export
@@ -29,6 +30,42 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportProgress, setExportProgress] = useState('');
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const logoutMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSummaryText('');
+    setSummaryFeedback(null);
+    setShowSummaryEditor(false);
+  }, [currentProject?.id]);
+
+  useEffect(() => {
+    if (!showLogoutConfirm) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (logoutMenuRef.current && !logoutMenuRef.current.contains(e.target as Node)) {
+        setShowLogoutConfirm(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowLogoutConfirm(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showLogoutConfirm]);
+
+  useEffect(() => {
+    if (!showExportModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !exporting) setShowExportModal(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [showExportModal, exporting]);
+
+  void chatRef;
 
   const handleExport = useCallback(async () => {
     if (messages.length === 0) return;
@@ -143,7 +180,7 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
         y += 2;
 
         const sa = pair.sa;
-        if (!sa) { y += 4; return; }
+        if (!sa) { y += 4; continue; }
 
         // Metrics
         const metrics = sa.metrics as Array<{ label: string; value: string }> | undefined;
@@ -278,9 +315,10 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
           <button
             type="button"
             onClick={onMenuToggle}
+            aria-label="Open navigation menu"
             className="lg:hidden p-1.5 -ml-1 rounded-lg hover:bg-[rgba(0,180,216,0.10)] active:scale-95 transition-all"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-bright)" strokeWidth="2" strokeLinecap="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-bright)" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M3 12h18M3 6h18M3 18h18"/>
             </svg>
           </button>
@@ -315,8 +353,9 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
           Export
         </button>
 
-        <div className="relative">
-          <div
+        <div className="relative" ref={logoutMenuRef}>
+          <button
+            type="button"
             className="w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center text-[11px] md:text-[13px] font-medium cursor-pointer"
             style={{
               background: 'rgba(0,180,216,0.14)',
@@ -324,23 +363,34 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
               color: 'var(--glow)',
             }}
             onClick={() => setShowLogoutConfirm(v => !v)}
-            title="Logout"
+            aria-label="Account menu"
+            aria-expanded={showLogoutConfirm}
+            title="Account menu"
           >
             {initials}
-          </div>
+          </button>
           {showLogoutConfirm && (
-            <div className="absolute right-0 top-11 z-50 glass-deep rounded-xl p-3 w-[180px]"
-              style={{ border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-lift)' }}>
+            <div
+              role="menu"
+              className="absolute right-0 top-11 z-50 glass-deep rounded-xl p-3 w-[180px]"
+              style={{ border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-lift)' }}
+            >
               <p className="text-[12px] mb-2" style={{ color: 'var(--text-mid)' }}>Sign out?</p>
               <div className="flex gap-2">
-                <button onClick={() => { logout(); setShowLogoutConfirm(false); }}
+                <button
+                  type="button"
+                  onClick={() => { logout(); setShowLogoutConfirm(false); navigate('/signin'); }}
                   className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium"
-                  style={{ background: 'rgba(255,80,80,0.15)', border: '1px solid rgba(255,80,80,0.25)', color: '#ff6b6b' }}>
+                  style={{ background: 'rgba(229,57,53,0.14)', border: '1px solid rgba(229,57,53,0.28)', color: 'var(--status-error)' }}
+                >
                   Sign out
                 </button>
-                <button onClick={() => setShowLogoutConfirm(false)}
+                <button
+                  type="button"
+                  onClick={() => setShowLogoutConfirm(false)}
                   className="pressable rounded-lg px-3 py-1.5 text-[11px] font-medium"
-                  style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid var(--glass-border)', color: 'var(--text-mid)' }}>
+                  style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid var(--glass-border)', color: 'var(--text-mid)' }}
+                >
                   Cancel
                 </button>
               </div>
@@ -353,8 +403,11 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
     {/* Export modal — outside header to avoid stacking context */}
     {showExportModal && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Export report"
           className="fixed inset-0 z-[999] flex items-center justify-center"
-          style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}
+          style={{ background: 'var(--overlay-scrim)', backdropFilter: 'blur(4px)' }}
           onClick={() => { if (!exporting) setShowExportModal(false); }}
         >
           <div
@@ -367,41 +420,90 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
                 <h3 className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text-bright)' }}>Export</h3>
 
                 {/* Executive Summary Editor */}
-                <button onClick={async () => {
-                  if (!showSummaryEditor && currentProject) {
-                    setSummaryLoading(true);
-                    try { const r = await apiGetSummary(currentProject.id); setSummaryText(r.summary || ''); } finally { setSummaryLoading(false); }
-                  }
-                  setShowSummaryEditor(!showSummaryEditor);
-                }}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!showSummaryEditor && currentProject) {
+                      setSummaryLoading(true);
+                      setSummaryFeedback(null);
+                      try {
+                        const r = await apiGetSummary(currentProject.id);
+                        setSummaryText(r.summary || '');
+                      } catch (err) {
+                        setSummaryFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Failed to load summary' });
+                      } finally {
+                        setSummaryLoading(false);
+                      }
+                    }
+                    setShowSummaryEditor(!showSummaryEditor);
+                  }}
                   className="w-full text-left text-[11px] mb-3 flex items-center gap-2 pressable rounded-lg px-3 py-2"
-                  style={{ background: 'rgba(0,180,216,0.06)', border: '1px solid rgba(0,180,216,0.12)', color: 'var(--glow)' }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                  style={{ background: 'rgba(0,180,216,0.06)', border: '1px solid rgba(0,180,216,0.12)', color: 'var(--glow)' }}
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                   {showSummaryEditor ? 'Hide Summary Editor' : 'Edit Executive Summary (included in DOCX)'}
                 </button>
 
                 {showSummaryEditor && (
-                  <div className="mb-4 rounded-xl p-3" style={{ background: 'rgba(0,78,106,0.10)', border: '1px solid var(--glass-border)' }}>
-                    <textarea value={summaryText} onChange={e => setSummaryText(e.target.value)}
+                  <div className="mb-4 rounded-xl p-3" style={{ background: 'rgba(0,78,106,0.08)', border: '1px solid var(--glass-border)' }}>
+                    <textarea
+                      value={summaryText}
+                      onChange={e => { setSummaryText(e.target.value); setSummaryFeedback(null); }}
                       placeholder="Write or generate an executive summary..."
-                      rows={5} className="w-full rounded-lg px-3 py-2 text-[11px] outline-none resize-none mb-2"
-                      style={{ background: 'rgba(0,78,106,0.15)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)', lineHeight: 1.6 }} />
+                      aria-label="Executive summary"
+                      rows={5}
+                      className="app-input w-full rounded-lg px-3 py-2 text-[11px] resize-none mb-2"
+                      style={{ lineHeight: 1.6 }}
+                    />
+                    {summaryFeedback && (
+                      <p
+                        className="text-[10px] mb-2"
+                        style={{ color: summaryFeedback.type === 'error' ? 'var(--status-error)' : 'var(--status-success)' }}
+                      >
+                        {summaryFeedback.text}
+                      </p>
+                    )}
                     <div className="flex gap-2">
-                      <button onClick={async () => {
-                        if (!currentProject) return;
-                        setSummaryLoading(true);
-                        try { await apiSaveSummary(currentProject.id, summaryText); } finally { setSummaryLoading(false); }
-                      }} className="pressable rounded-md px-3 py-1 text-[10px] font-medium"
-                        style={{ background: 'var(--glow)', color: 'var(--abyss)' }}>
+                      <button
+                        type="button"
+                        disabled={summaryLoading}
+                        onClick={async () => {
+                          if (!currentProject) return;
+                          setSummaryLoading(true);
+                          setSummaryFeedback(null);
+                          try {
+                            await apiSaveSummary(currentProject.id, summaryText);
+                            setSummaryFeedback({ type: 'success', text: 'Summary saved.' });
+                          } catch (err) {
+                            setSummaryFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Save failed' });
+                          } finally {
+                            setSummaryLoading(false);
+                          }
+                        }}
+                        className="btn-primary pressable rounded-md px-3 py-1 text-[10px] font-medium"
+                      >
                         Save
                       </button>
-                      <button onClick={async () => {
-                        if (!currentProject) return;
-                        setSummaryLoading(true);
-                        try { const r = await apiGenerateSummary(currentProject.id); setSummaryText(r.summary); } finally { setSummaryLoading(false); }
-                      }} disabled={summaryLoading}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!currentProject) return;
+                          setSummaryLoading(true);
+                          setSummaryFeedback(null);
+                          try {
+                            const r = await apiGenerateSummary(currentProject.id);
+                            setSummaryText(r.summary);
+                            setSummaryFeedback({ type: 'success', text: 'Summary generated.' });
+                          } catch (err) {
+                            setSummaryFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Generation failed' });
+                          } finally {
+                            setSummaryLoading(false);
+                          }
+                        }}
+                        disabled={summaryLoading}
                         className="pressable rounded-md px-3 py-1 text-[10px] font-medium"
-                        style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}>
+                        style={{ background: 'rgba(0,180,216,0.08)', border: '1px solid rgba(0,180,216,0.18)', color: 'var(--glow)' }}
+                      >
                         {summaryLoading ? '...' : 'AI Generate'}
                       </button>
                     </div>
@@ -412,14 +514,18 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
 
                 <div className="space-y-2 mb-4">
                   {/* Q&A Analysis */}
-                  <button onClick={handleExport} disabled={messages.length === 0}
+                  <button
+                    type="button"
+                    onClick={handleExport}
+                    disabled={messages.length === 0}
                     className="w-full glass pressable rounded-xl px-4 py-3 text-left flex items-center gap-3 transition-all hover:border-[rgba(0,180,216,0.30)]"
-                    style={{ border: '1px solid var(--glass-border)', opacity: messages.length === 0 ? 0.4 : 1 }}>
+                    style={{ border: '1px solid var(--glass-border)', opacity: messages.length === 0 ? 0.4 : 1 }}
+                  >
                     <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'rgba(0,180,216,0.10)', color: 'var(--glow)' }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
                     </div>
                     <div className="flex-1">
-                      <p className="text-[12px] font-semibold" style={{ color: 'var(--text-bright)' }}>Q&A Analysis</p>
+                      <p className="text-[12px] font-semibold" style={{ color: 'var(--text-bright)' }}>Q&amp;A Analysis</p>
                       <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>All queries, findings, metrics, and recommendations</p>
                     </div>
                     <span className="text-[9px] font-mono shrink-0" style={{ color: 'var(--text-abyss)' }}>PDF</span>
@@ -427,31 +533,26 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
 
                   {/* Full DD Report */}
                   {currentProject && (
-                    <button onClick={async () => {
-                      setExporting(true); setExportProgress('Generating report...');
-                      try {
-                        const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
-                        const token = localStorage.getItem('aidd_token');
-                        const res = await fetch(`${base}/export/${currentProject.id}/docx`, { headers: token ? { 'Authorization': `Bearer ${token}` } : {} });
-                        if (!res.ok) throw new Error('Export failed');
-                        setExportProgress('Downloading...');
-                        const blob = await res.blob();
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a'); a.href = url;
-                        a.download = `abyss-${currentProject.name.replace(/\s+/g, '-').toLowerCase()}-dd-report.docx`;
-                        a.click(); URL.revokeObjectURL(url);
-                        setExportProgress('Done!'); await new Promise(r => setTimeout(r, 800));
-                      } catch (e) { setExportProgress(`Failed: ${e instanceof Error ? e.message : 'Error'}`); await new Promise(r => setTimeout(r, 2000)); }
-                      finally { setExporting(false); setShowExportModal(false); setExportProgress(''); }
-                    }}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setExporting(true); setExportProgress('Generating report...');
+                        try {
+                          const slug = currentProject.name.replace(/\s+/g, '-').toLowerCase();
+                          await apiDownloadFile(`/export/${currentProject.id}/docx`, `abyss-${slug}-dd-report.docx`);
+                          setExportProgress('Done!'); await new Promise(r => setTimeout(r, 800));
+                        } catch (e) { setExportProgress(`Failed: ${e instanceof Error ? e.message : 'Error'}`); await new Promise(r => setTimeout(r, 2000)); }
+                        finally { setExporting(false); setShowExportModal(false); setExportProgress(''); }
+                      }}
                       className="w-full glass pressable rounded-xl px-4 py-3 text-left flex items-center gap-3 transition-all hover:border-[rgba(0,180,216,0.30)]"
-                      style={{ border: '1px solid var(--glass-border)' }}>
+                      style={{ border: '1px solid var(--glass-border)' }}
+                    >
                       <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'rgba(0,180,216,0.10)', color: 'var(--ray)' }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                       </div>
                       <div className="flex-1">
                         <p className="text-[12px] font-semibold" style={{ color: 'var(--text-bright)' }}>Full DD Report</p>
-                        <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Request list, DD test results, Q&A summary</p>
+                        <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Request list, DD test results, Q&amp;A summary</p>
                       </div>
                       <span className="text-[9px] font-mono shrink-0" style={{ color: 'var(--text-abyss)' }}>DOCX</span>
                     </button>
@@ -459,30 +560,25 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
 
                   {/* Request List + Data */}
                   {currentProject && (
-                    <button onClick={async () => {
-                      setExporting(true); setExportProgress('Generating spreadsheet...');
-                      try {
-                        const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
-                        const token = localStorage.getItem('aidd_token');
-                        const res = await fetch(`${base}/export/${currentProject.id}/xlsx`, { headers: token ? { 'Authorization': `Bearer ${token}` } : {} });
-                        if (!res.ok) throw new Error('Export failed');
-                        setExportProgress('Downloading...');
-                        const blob = await res.blob();
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a'); a.href = url;
-                        a.download = `abyss-${currentProject.name.replace(/\s+/g, '-').toLowerCase()}-data.xlsx`;
-                        a.click(); URL.revokeObjectURL(url);
-                        setExportProgress('Done!'); await new Promise(r => setTimeout(r, 800));
-                      } catch (e) { setExportProgress(`Failed: ${e instanceof Error ? e.message : 'Error'}`); await new Promise(r => setTimeout(r, 2000)); }
-                      finally { setExporting(false); setShowExportModal(false); setExportProgress(''); }
-                    }}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setExporting(true); setExportProgress('Generating spreadsheet...');
+                        try {
+                          const slug = currentProject.name.replace(/\s+/g, '-').toLowerCase();
+                          await apiDownloadFile(`/export/${currentProject.id}/xlsx`, `abyss-${slug}-data.xlsx`);
+                          setExportProgress('Done!'); await new Promise(r => setTimeout(r, 800));
+                        } catch (e) { setExportProgress(`Failed: ${e instanceof Error ? e.message : 'Error'}`); await new Promise(r => setTimeout(r, 2000)); }
+                        finally { setExporting(false); setShowExportModal(false); setExportProgress(''); }
+                      }}
                       className="w-full glass pressable rounded-xl px-4 py-3 text-left flex items-center gap-3 transition-all hover:border-[rgba(0,180,216,0.30)]"
-                      style={{ border: '1px solid var(--glass-border)' }}>
-                      <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'rgba(74,222,128,0.10)', color: '#4ade80' }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+                      style={{ border: '1px solid var(--glass-border)' }}
+                    >
+                      <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'rgba(74,222,128,0.10)', color: 'var(--status-success)' }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
                       </div>
                       <div className="flex-1">
-                        <p className="text-[12px] font-semibold" style={{ color: 'var(--text-bright)' }}>Request List & Test Data</p>
+                        <p className="text-[12px] font-semibold" style={{ color: 'var(--text-bright)' }}>Request List &amp; Test Data</p>
                         <p className="text-[10px]" style={{ color: 'var(--text-abyss)' }}>Workstream sheets with status, scores, and findings</p>
                       </div>
                       <span className="text-[9px] font-mono shrink-0" style={{ color: 'var(--text-abyss)' }}>XLSX</span>
@@ -490,7 +586,7 @@ export default function TopBar({ className = '', chatRef, onMenuToggle, pageTitl
                   )}
                 </div>
 
-                <button onClick={() => setShowExportModal(false)}
+                <button type="button" onClick={() => setShowExportModal(false)}
                   className="w-full text-center text-[11px] py-1" style={{ color: 'var(--text-abyss)' }}>Cancel</button>
               </>
             ) : (

@@ -19,14 +19,19 @@ export default function PlanningPage() {
   const [loadingSessions, setLoadingSessions] = useState(true);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { if (!project) navigate('/projects'); }, [project?.id]);
+  useEffect(() => { if (!project) navigate('/projects'); }, [project, navigate]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
   // Load past sessions
   useEffect(() => {
+    setStarted(false);
+    setViewingSession(null);
+    setMessages([]);
+    setSessionId(null);
     if (!project) return;
+    setLoadingSessions(true);
     apiListPlanningSessions(project.id).then(setPastSessions).catch(() => {}).finally(() => setLoadingSessions(false));
-  }, [project?.id]);
+  }, [project]);
 
   const questionCount = messages.filter(m => m.role === 'assistant').length;
   const hasGenerated = messages.some(m => m.itemsCreated && m.itemsCreated > 0);
@@ -93,9 +98,9 @@ export default function PlanningPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div>
-          <h2 className="font-display font-semibold text-[20px]" style={{ color: 'var(--text-bright)' }}>Audit Planning</h2>
+          <h1 className="font-display font-semibold text-[20px]" style={{ color: 'var(--text-bright)' }}>Audit Planning</h1>
           <p className="text-[12px]" style={{ color: 'var(--text-abyss)' }}>
-            {project?.company_name || project?.name} · {project?.industry || 'N/A'} · {(project as any)?.deal_type?.replace(/_/g, ' ') || 'N/A'}
+            {project?.company_name || project?.name} · {project?.industry || 'N/A'} · {project?.deal_type?.replace(/_/g, ' ') || 'N/A'}
           </p>
         </div>
         {started && (
@@ -274,8 +279,8 @@ export default function PlanningPage() {
 
           {/* Input bar — only for active (non-read-only) sessions */}
           {!isReadOnly && !hasGenerated && (
-            <div className="fixed bottom-0 left-0 right-0 z-20 lg:ml-[220px]">
-              <div className="max-w-3xl mx-auto px-4 pb-5 pt-3" style={{ background: 'linear-gradient(transparent, rgba(0,0,0,0.8) 30%)' }}>
+            <div className="fixed bottom-0 left-0 right-0 z-20 lg:ml-[220px] pointer-events-none">
+              <div className="max-w-3xl mx-auto px-4 pb-5 pt-3 pointer-events-auto">
                 <div className="glass-deep rounded-2xl px-4 py-3 flex items-center gap-3"
                   style={{ border: '1px solid rgba(0,180,216,0.20)', boxShadow: 'var(--shadow-lift)' }}>
                   <input value={input} onChange={e => setInput(e.target.value)}
@@ -292,8 +297,8 @@ export default function PlanningPage() {
                     </button>
                   )}
                   <button onClick={() => send(input)} disabled={loading || !input.trim()}
-                    className="pressable rounded-full w-9 h-9 flex items-center justify-center shrink-0 active:scale-95"
-                    style={{ background: 'var(--glow)', color: 'var(--abyss)', opacity: loading || !input.trim() ? 0.4 : 1 }}>
+                    aria-label="Send answer"
+                    className="pressable rounded-full w-9 h-9 flex items-center justify-center shrink-0 active:scale-95 btn-primary disabled:opacity-40">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                   </button>
                 </div>

@@ -15,11 +15,11 @@ export default function UploadPage2() {
 
   useEffect(() => {
     if (!project) navigate('/projects');
-  }, [project?.id]);
+  }, [project, navigate]);
 
   return (
     <div className="max-w-3xl mx-auto">
-      <h2 className="font-display font-semibold text-[20px] mb-1" style={{ color: 'var(--text-bright)' }}>Upload</h2>
+      <h1 className="font-display font-semibold text-[20px] mb-1" style={{ color: 'var(--text-bright)' }}>Upload</h1>
       <p className="text-[12px] mb-6" style={{ color: 'var(--text-abyss)' }}>
         Add files, URLs, or import financial data into the data room
       </p>

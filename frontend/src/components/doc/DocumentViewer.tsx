@@ -38,12 +38,13 @@ export default function DocumentViewer({ docId, filename, onClose, targetPage, h
     pageRefs.current.clear();
 
     try {
-      const data = await apiGetDocumentContent(docId);
+      const data = await apiGetDocumentContent(docId, abortRef.current.signal);
       // Only apply if this is still the latest request
       if (thisRequest === requestIdRef.current) {
         setContent(data);
       }
     } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') return;
       if (thisRequest === requestIdRef.current) {
         setError(e instanceof Error ? e.message : 'Failed to load document');
       }
@@ -58,6 +59,14 @@ export default function DocumentViewer({ docId, filename, onClose, targetPage, h
     loadContent();
     return () => { abortRef.current?.abort(); };
   }, [loadContent]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   // Scroll to target page once content loads
   useEffect(() => {
@@ -87,11 +96,14 @@ export default function DocumentViewer({ docId, filename, onClose, targetPage, h
   return (
     <AnimatePresence>
       <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label={filename}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-50 flex"
-        style={{ background: 'rgba(0,0,0,0.50)', backdropFilter: 'blur(6px)' }}
+        style={{ background: 'var(--overlay-scrim)', backdropFilter: 'blur(6px)' }}
         onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
         <motion.div
@@ -115,7 +127,7 @@ export default function DocumentViewer({ docId, filename, onClose, targetPage, h
                 {loading ? 'Loading...' : content ? `${content.page_count} page${content.page_count !== 1 ? 's' : ''}` : 'No content'}
               </p>
             </div>
-            <button onClick={onClose} className="pressable rounded-full p-1.5 hover:bg-[var(--teal-10)]">
+            <button type="button" onClick={onClose} aria-label="Close document viewer" className="pressable rounded-full p-1.5 hover:bg-[var(--teal-10)]">
               <XMarkIcon className="w-5 h-5" style={{ color: 'var(--text-muted)' }} />
             </button>
           </div>
@@ -132,11 +144,12 @@ export default function DocumentViewer({ docId, filename, onClose, targetPage, h
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Search in document..."
+                aria-label="Search within document"
                 className="flex-1 bg-transparent outline-none text-[12px]"
                 style={{ color: 'var(--text-primary)' }}
               />
               {search && (
-                <button onClick={() => setSearch('')} className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                <button type="button" onClick={() => setSearch('')} className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                   Clear
                 </button>
               )}
